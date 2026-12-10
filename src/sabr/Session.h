@@ -118,6 +118,15 @@ public:
    */
   void SelectAudioFormat(const FormatId& format, const std::string& trackId);
 
+  /*!
+   * \brief Switches audio to another format of the same track (another quality or codec) from where
+   *        audio is held to, the way SelectVideoFormat() switches video.
+   */
+  void SwitchAudioFormat(const FormatId& format);
+
+  /*! \brief The audio format playing, or being switched to. */
+  const FormatId& AudioFormat() const { return m_audio.Current().Id(); }
+
   /*! \brief The video format playing, or being switched to. */
   const FormatId& VideoFormat() const { return m_video.Current().Id(); }
 

@@ -741,3 +741,59 @@ TEST(SabrSession, ReadsWhenItsAddressExpires)
   EXPECT_EQ(session.ExpiresAt(), 1796929765);
   EXPECT_EQ(Session(Config(), transport).ExpiresAt(), 0);
 }
+
+namespace
+{
+const FormatId LOWER_AUDIO{139, 33, ""};
+
+/*! A reply with the lower audio format's init segment and its segment 2. */
+Bytes LowerAudioReply()
+{
+  Bytes reply;
+  AddSegment(reply, 0, LOWER_AUDIO.itag, 0, {'a', 'i'});
+  AddSegment(reply, 1, LOWER_AUDIO.itag, 2, {'a', '2'});
+  return reply;
+}
+
+std::vector<uint64_t> InitializedItags(const Bytes& body)
+{
+  std::vector<uint64_t> itags;
+  const auto fields = Fields(body);
+  for (auto it = fields.lower_bound(2); it != fields.upper_bound(2); ++it)
+  {
+    const Bytes format = it->second.Bytes();
+    itags.push_back(Fields(format).find(1)->second.value);
+  }
+  return itags;
+}
+} // namespace
+
+TEST(SabrSession, SwitchesAudioFormatFromWhereTheOldOneIsHeld)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply(), LowerAudioReply(), Bytes{}};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SwitchAudioFormat(LOWER_AUDIO);
+  EXPECT_EQ(session.AudioFormat(), LOWER_AUDIO);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+
+  const Bytes& request = transport.bodies[1];
+  const auto fields = Fields(request);
+  const Bytes audio = fields.find(16)->second.Bytes();
+  EXPECT_EQ(Fields(audio).find(1)->second.value, 139u);
+  const auto durations = BufferedDurationsByItag(request);
+  EXPECT_EQ(durations.at(140), 5000u);
+  EXPECT_EQ(PlayerTime(request), 5000u);
+  EXPECT_EQ(InitializedItags(request), (std::vector<uint64_t>{140, 137}));
+
+  ASSERT_EQ(sink.segments.size(), 6u);
+  EXPECT_TRUE(sink.segments[4].init);
+  EXPECT_EQ(sink.segments[4].format.itag, 139);
+  EXPECT_EQ(sink.segments[4].kind, SegmentKind::AUDIO);
+
+  // The new format's first segment arrived: the old one is forgotten.
+  session.Fetch(sink);
+  EXPECT_EQ(BufferedDurationsByItag(transport.bodies[2]).count(140), 0u);
+}

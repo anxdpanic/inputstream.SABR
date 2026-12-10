@@ -76,6 +76,12 @@ void Session::SelectVideoFormat(const FormatId& format)
   m_config.videoFormat = format;
 }
 
+void Session::SwitchAudioFormat(const FormatId& format)
+{
+  m_audio.SwitchTo(format, m_playerTimeMs);
+  m_config.audioFormat = format;
+}
+
 void Session::SelectAudioFormat(const FormatId& format, const std::string& trackId)
 {
   m_audioTrackId = trackId;
