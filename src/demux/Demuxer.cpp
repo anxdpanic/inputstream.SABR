@@ -41,7 +41,7 @@ bool Demuxer::HasTracks() const
   return m_audio.HasTrack() && m_video.HasTrack();
 }
 
-bool Demuxer::Track(StreamId stream, mp4::TrackInfo& track) const
+bool Demuxer::Track(StreamId stream, media::TrackInfo& track) const
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   const TrackBuffer& buffer = stream == STREAM_AUDIO ? m_audio : m_video;

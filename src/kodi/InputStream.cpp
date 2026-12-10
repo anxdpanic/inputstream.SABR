@@ -25,11 +25,11 @@ constexpr std::chrono::milliseconds PACKET_WAIT{100};
 constexpr const char* LOG_PREFIX = "inputstream.sabr: ";
 
 /*! The track description of a stream, as Kodi's stream info. */
-void DescribeTrack(const mp4::TrackInfo& track, kodi::addon::InputstreamInfo& info)
+void DescribeTrack(const media::TrackInfo& track, kodi::addon::InputstreamInfo& info)
 {
   info.SetCodecName(track.codec);
   info.SetExtraData(track.extraData);
-  if (track.type == mp4::TrackType::VIDEO)
+  if (track.type == media::TrackType::VIDEO)
   {
     info.SetStreamType(INPUTSTREAM_TYPE_VIDEO);
     info.SetWidth(track.width);
@@ -101,7 +101,7 @@ bool CInputStream::GetStreamIds(std::vector<unsigned int>& ids)
 
 bool CInputStream::GetStream(int streamid, kodi::addon::InputstreamInfo& info)
 {
-  mp4::TrackInfo track;
+  media::TrackInfo track;
   if (!m_demuxer || !m_demuxer->Track(static_cast<demux::StreamId>(streamid), track))
     return false;
   DescribeTrack(track, info);
@@ -167,7 +167,7 @@ bool CInputStream::CheckCodecs()
 {
   for (demux::StreamId stream : {demux::STREAM_VIDEO, demux::STREAM_AUDIO})
   {
-    mp4::TrackInfo track;
+    media::TrackInfo track;
     m_demuxer->Track(stream, track);
     if (track.codec.empty())
     {

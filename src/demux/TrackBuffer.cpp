@@ -18,7 +18,7 @@ constexpr int64_t MICROSECONDS = 1000000;
 
 bool TrackBuffer::SetInitSegment(const std::vector<uint8_t>& data)
 {
-  mp4::TrackInfo track;
+  media::TrackInfo track;
   if (!mp4::ParseInitSegment(data.data(), data.size(), track))
     return false;
   m_track = track;
@@ -28,10 +28,10 @@ bool TrackBuffer::SetInitSegment(const std::vector<uint8_t>& data)
 
 bool TrackBuffer::AddMediaSegment(const std::vector<uint8_t>& data)
 {
-  std::vector<mp4::Sample> samples;
+  std::vector<media::Sample> samples;
   if (!m_hasTrack || !mp4::ParseFragments(data.data(), data.size(), m_track, samples))
     return false;
-  for (const mp4::Sample& sample : samples)
+  for (const media::Sample& sample : samples)
     m_packets.push_back(MakePacket(sample, data));
   return true;
 }
@@ -56,7 +56,7 @@ int64_t TrackBuffer::ToMicroseconds(int64_t ticks) const
   return ticks * MICROSECONDS / m_track.timescale;
 }
 
-Packet TrackBuffer::MakePacket(const mp4::Sample& sample, const std::vector<uint8_t>& data) const
+Packet TrackBuffer::MakePacket(const media::Sample& sample, const std::vector<uint8_t>& data) const
 {
   Packet packet;
   packet.stream = m_stream;

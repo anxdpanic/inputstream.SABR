@@ -6,47 +6,23 @@
 
 #pragma once
 
+#include "media/Track.h"
+
 #include <cstddef>
 #include <cstdint>
-#include <string>
-#include <vector>
 
 namespace sabr::mp4
 {
 
-enum class TrackType
-{
-  UNKNOWN,
-  VIDEO,
-  AUDIO,
-};
+using media::TrackInfo;
+using media::TrackType;
 
 /*!
- * \brief What a fragmented MP4 init segment says about its one track.
+ * \brief Reads the first track of an MP4 init segment (ftyp, moov, and maybe sidx).
  *
- * `codec` uses Kodi's codec names ("h264", "av1", "aac", "eac3"), empty when the sample entry isn't one
- * of those. `extraData` is the decoder configuration record (avcC, av1C) or, for AAC, the
- * AudioSpecificConfig, which is what Kodi's decoders take as extradata.
- */
-struct TrackInfo
-{
-  TrackType type = TrackType::UNKNOWN;
-  uint32_t trackId = 0;
-  uint32_t timescale = 0;
-  std::string codec;
-  std::vector<uint8_t> extraData;
-  uint32_t width = 0;
-  uint32_t height = 0;
-  uint32_t channels = 0;
-  uint32_t sampleRate = 0;
-  uint32_t bitsPerSample = 0;
-  uint32_t defaultSampleDuration = 0;
-  uint32_t defaultSampleSize = 0;
-  uint32_t defaultSampleFlags = 0;
-};
-
-/*!
- * \brief Reads the first track of an init segment (ftyp, moov, and maybe sidx).
+ * Codecs: avc1/avc3 (h264, avcC), av01 (av1, av1C), mp4a (aac, the AudioSpecificConfig from
+ * esds) and ec-3 (eac3, no extradata).
+ *
  * \return false when there is no moov with a track, or a box it needs is malformed. A codec this add-on
  *         doesn't know isn't an error: it comes back with an empty `codec`.
  */

@@ -15,21 +15,7 @@
 namespace sabr::mp4
 {
 
-/*!
- * \brief One sample (a video frame or a block of audio) in a media segment.
- *
- * Times are in the track's timescale. `offset` and `size` locate the sample's bytes in the segment
- * buffer that was parsed.
- */
-struct Sample
-{
-  int64_t dts = 0;
-  int64_t pts = 0;
-  uint32_t duration = 0;
-  bool keyframe = false;
-  size_t offset = 0;
-  size_t size = 0;
-};
+using media::Sample;
 
 /*!
  * \brief Lists the samples of a media segment (one or more moof + mdat pairs).

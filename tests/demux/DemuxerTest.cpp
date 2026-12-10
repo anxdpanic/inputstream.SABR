@@ -44,7 +44,7 @@ TEST(DemuxDemuxer, ReadsBothTracks)
 {
   auto demuxer = WithTracks();
   EXPECT_TRUE(demuxer->HasTracks());
-  mp4::TrackInfo track;
+  media::TrackInfo track;
   ASSERT_TRUE(demuxer->Track(STREAM_VIDEO, track));
   EXPECT_EQ(track.codec, "h264");
   ASSERT_TRUE(demuxer->Track(STREAM_AUDIO, track));

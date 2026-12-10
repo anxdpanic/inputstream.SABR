@@ -48,7 +48,7 @@ public:
   bool HasTracks() const;
 
   /*! \brief A stream's track description; false before its init segment arrived. */
-  bool Track(StreamId stream, mp4::TrackInfo& track) const;
+  bool Track(StreamId stream, media::TrackInfo& track) const;
 
   /*!
    * \brief Takes the next packet in decode order, waiting up to `timeout` for one.

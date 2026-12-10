@@ -31,7 +31,7 @@ public:
   bool SetInitSegment(const std::vector<uint8_t>& data);
 
   bool HasTrack() const { return m_hasTrack; }
-  const mp4::TrackInfo& Track() const { return m_track; }
+  const media::TrackInfo& Track() const { return m_track; }
 
   /*! \brief Queues a media segment's samples as packets; false when the segment can't be read. */
   bool AddMediaSegment(const std::vector<uint8_t>& data);
@@ -52,11 +52,11 @@ public:
 
 private:
   int64_t ToMicroseconds(int64_t ticks) const;
-  Packet MakePacket(const mp4::Sample& sample, const std::vector<uint8_t>& data) const;
+  Packet MakePacket(const media::Sample& sample, const std::vector<uint8_t>& data) const;
 
   StreamId m_stream;
   bool m_hasTrack = false;
-  mp4::TrackInfo m_track;
+  media::TrackInfo m_track;
   std::deque<Packet> m_packets;
 };
 

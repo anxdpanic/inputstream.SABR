@@ -33,6 +33,7 @@ set(CORE_HEADERS
   src/demux/Demuxer.h
   src/demux/Packet.h
   src/demux/TrackBuffer.h
+  src/media/Track.h
   src/mp4/Boxes.h
   src/mp4/Fragment.h
   src/mp4/InitSegment.h
