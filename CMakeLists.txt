@@ -19,6 +19,7 @@ set(CORE_SOURCES
   src/mp4/InitSegment.cpp
   src/player/BandwidthEstimator.cpp
   src/player/Downloader.cpp
+  src/player/QualityChooser.cpp
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
   src/sabr/ContextStore.cpp
@@ -49,6 +50,7 @@ set(CORE_HEADERS
   src/net/Transport.h
   src/player/BandwidthEstimator.h
   src/player/Downloader.h
+  src/player/QualityChooser.h
   src/protobuf/Reader.h
   src/protobuf/WireType.h
   src/protobuf/Writer.h

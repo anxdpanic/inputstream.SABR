@@ -1,0 +1,46 @@
+/*
+ *  Copyright (C) 2026 inputstream.sabr
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSE for more information.
+ */
+
+#pragma once
+
+#include "sabr/Properties.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace sabr::player
+{
+
+/*! \brief What the quality choice goes by. */
+struct QualityInputs
+{
+  /*! The bandwidth estimate; 0 while there isn't one yet. */
+  uint64_t bytesPerSecond = 0;
+  /*! The display's height; 0 when Kodi hasn't said. */
+  uint32_t maxHeight = 0;
+  /*! How far past the player time the video is held. */
+  int64_t bufferedAheadMs = 0;
+};
+
+/*!
+ * \brief Picks the video format to play next, as an index into `candidates`.
+ *
+ * The pick is the highest-bitrate candidate that fits 80 % of the bandwidth estimate and the display's
+ * height (or, when none fits, the lowest-bitrate one that fits the display). Switching down happens at once;
+ * switching up only with at least UP_SWITCH_BUFFER_MS held, so a short burst of speed doesn't cause a
+ * switch the buffer can't carry. Without an estimate the current format stays, unless it's taller than the
+ * display.
+ *
+ * \param current The index of the format playing now.
+ */
+size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
+                   size_t current,
+                   const QualityInputs& inputs);
+
+constexpr int64_t UP_SWITCH_BUFFER_MS = 10000;
+
+} // namespace sabr::player
