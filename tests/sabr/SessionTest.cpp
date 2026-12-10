@@ -312,3 +312,127 @@ TEST(SabrSession, IgnoresOtherFormatsAndUnknownParts)
   ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
   EXPECT_TRUE(sink.segments.empty());
 }
+
+namespace
+{
+const FormatId LOWER_VIDEO{136, 33, ""};
+
+/*! The request body's video format selection and buffered ranges, by itag. */
+std::vector<uint64_t> SelectedVideoItags(const Bytes& body)
+{
+  std::vector<uint64_t> itags;
+  const auto fields = Fields(body);
+  for (auto it = fields.lower_bound(17); it != fields.upper_bound(17); ++it)
+    itags.push_back(Fields(it->second.Bytes()).find(1)->second.value);
+  return itags;
+}
+
+std::map<uint64_t, uint64_t> BufferedDurationsByItag(const Bytes& body)
+{
+  std::map<uint64_t, uint64_t> durations;
+  const auto fields = Fields(body);
+  for (auto it = fields.lower_bound(3); it != fields.upper_bound(3); ++it)
+  {
+    // Fields point into the bytes they were read from, so those must outlive them.
+    const Bytes rangeBytes = it->second.Bytes();
+    const auto range = Fields(rangeBytes);
+    const Bytes formatBytes = range.find(1)->second.Bytes();
+    durations[Fields(formatBytes).find(1)->second.value] = range.find(3)->second.value;
+  }
+  return durations;
+}
+
+/*! A reply with the lower format's init segment and its segment 2. */
+Bytes LowerFormatReply()
+{
+  Bytes reply;
+  AddSegment(reply, 0, LOWER_VIDEO.itag, 0, {'l', 'i'});
+  AddSegment(reply, 1, LOWER_VIDEO.itag, 2, {'l', '2'});
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, SwitchesVideoFormatFromWhereTheOldOneIsHeld)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply(), LowerFormatReply()};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SelectVideoFormat(LOWER_VIDEO);
+  EXPECT_EQ(session.VideoFormat(), LOWER_VIDEO);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+
+  const Bytes& request = transport.bodies[1];
+  EXPECT_EQ(SelectedVideoItags(request), (std::vector<uint64_t>{136}));
+  const auto durations = BufferedDurationsByItag(request);
+  EXPECT_EQ(durations.at(137), static_cast<uint64_t>(INT32_MAX));
+  EXPECT_EQ(durations.count(136), 0u);
+  // The old format is held to 5000 ms; the request asks from there.
+  EXPECT_EQ(PlayerTime(request), 5000u);
+  // Initialized: the audio and the old video format, which is listed so the server knows it's done with.
+  std::vector<uint64_t> initialized;
+  const auto fields = Fields(request);
+  for (auto it = fields.lower_bound(2); it != fields.upper_bound(2); ++it)
+  {
+    const Bytes format = it->second.Bytes();
+    initialized.push_back(Fields(format).find(1)->second.value);
+  }
+  EXPECT_EQ(initialized, (std::vector<uint64_t>{140, 137}));
+}
+
+TEST(SabrSession, DeliversTheNewFormatsSegments)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply(), LowerFormatReply()};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SelectVideoFormat(LOWER_VIDEO);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  ASSERT_EQ(sink.segments.size(), 6u);
+  EXPECT_TRUE(sink.segments[4].init);
+  EXPECT_EQ(sink.segments[4].format.itag, 136);
+  EXPECT_EQ(sink.segments[5].sequenceNumber, 2);
+}
+
+TEST(SabrSession, ForgetsTheOldFormatOnceTheNewOneArrives)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply(), LowerFormatReply(), Bytes{}};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SelectVideoFormat(LOWER_VIDEO);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.Fetch(sink);
+  const auto durations = BufferedDurationsByItag(transport.bodies[2]);
+  EXPECT_EQ(durations.count(137), 0u);
+  EXPECT_EQ(durations.count(136), 1u);
+}
+
+TEST(SabrSession, IgnoresTheOldFormatsLateSegments)
+{
+  Bytes late;
+  AddSegment(late, 0, VIDEO_ITAG, 2, {'v', '2'});
+  FakeTransport transport;
+  transport.replies = {FirstReply(), late};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SelectVideoFormat(LOWER_VIDEO);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(sink.segments.size(), 4u);
+}
+
+TEST(SabrSession, SelectingTheSameFormatChangesNothing)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply(), SecondReply()};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SelectVideoFormat(Config().videoFormat);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(BufferedDurationsByItag(transport.bodies[1]).at(137), 5000u);
+}

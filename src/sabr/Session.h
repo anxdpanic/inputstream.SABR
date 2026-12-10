@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,18 @@ public:
                       int32_t height,
                       int32_t stickyHeight);
 
+  /*!
+   * \brief Switches video to another format from where the current one is held to.
+   *
+   * The next requests select the new format, report the old one as held to the end (so the server stops
+   * sending it) and ask from the old format's held end, so the new format's segments follow on without
+   * overlap. The old format is forgotten once the new one's first media segment arrives.
+   */
+  void SelectVideoFormat(const FormatId& format);
+
+  /*! \brief The video format playing, or being switched to. */
+  const FormatId& VideoFormat() const { return m_video.Id(); }
+
   /*! \brief Moves playback: what is held is forgotten and the next request starts at timeMs. */
   void Seek(int64_t timeMs);
 
@@ -121,6 +134,9 @@ private:
 
   AbrRequest BuildRequest() const;
   std::vector<BufferedRange> BufferedRanges() const;
+  int64_t RequestTimeMs() const;
+  int64_t VideoHeldEndMs() const;
+  bool VideoHeld() const;
   std::vector<FormatId> InitializedFormats() const;
   std::string RequestUrl();
   FetchResult ReadReply(net::ResponseStream& reply, SegmentSink& sink);
@@ -153,6 +169,10 @@ private:
   int m_requestNumber = 0;
   FormatState m_audio;
   FormatState m_video;
+  /*! The video format being switched away from, until the new one's first segment arrives. */
+  std::optional<FormatState> m_retiringVideo;
+  /*! Where the switch began: the old format's held end. */
+  int64_t m_switchStartMs = 0;
   ContextStore m_contexts;
   std::vector<uint8_t> m_playbackCookie;
   NextRequestPolicy m_policy;

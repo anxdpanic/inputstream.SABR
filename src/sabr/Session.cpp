@@ -9,6 +9,7 @@
 #include "ump/PartType.h"
 
 #include <algorithm>
+#include <cstdint>
 
 namespace sabr
 {
@@ -20,6 +21,19 @@ constexpr int32_t DEFAULT_READAHEAD_MS = 30000;
 constexpr int32_t ATTESTATION_REQUIRED = 3;
 // What YouTube's own players add to a SABR address, besides the request number.
 constexpr const char* URL_FLAGS = "&ump=1&srfvp=1&alr=yes";
+constexpr int32_t HELD_TO_THE_END = INT32_MAX;
+
+/*! A range claiming a format is held to its end, so the server sends no more of it. */
+BufferedRange HeldToTheEnd(const FormatId& format)
+{
+  BufferedRange range;
+  range.formatId = format;
+  range.startTimeMs = 0;
+  range.durationMs = HELD_TO_THE_END;
+  range.startSegmentIndex = HELD_TO_THE_END;
+  range.endSegmentIndex = HELD_TO_THE_END;
+  return range;
+}
 } // namespace
 
 Session::Session(SessionConfig config, net::Transport& transport)
@@ -61,10 +75,22 @@ void Session::SetClientState(uint64_t bandwidthEstimate,
   m_stickyResolution = stickyHeight;
 }
 
+void Session::SelectVideoFormat(const FormatId& format)
+{
+  if (format == m_video.Id())
+    return;
+  m_switchStartMs = VideoHeld() ? VideoHeldEndMs() : m_playerTimeMs.load();
+  if (m_video.Initialized())
+    m_retiringVideo = m_video;
+  m_video = FormatState(format);
+  m_config.videoFormat = format;
+}
+
 void Session::Seek(int64_t timeMs)
 {
   m_audio.ClearBuffered();
   m_video.ClearBuffered();
+  m_retiringVideo.reset();
   m_playerTimeMs = timeMs;
 }
 
@@ -77,10 +103,29 @@ int64_t Session::BufferedEndMs() const
 {
   if (Finished())
     return DurationMs();
-  if (!m_audio.HasBuffered() || !m_video.HasBuffered())
+  if (!m_audio.HasBuffered() || !VideoHeld())
     return 0;
   return std::min(m_audio.Finished() ? INT64_MAX : m_audio.BufferedEndMs(),
-                  m_video.Finished() ? INT64_MAX : m_video.BufferedEndMs());
+                  m_video.Finished() ? INT64_MAX : VideoHeldEndMs());
+}
+
+bool Session::VideoHeld() const
+{
+  return m_video.HasBuffered() || (m_retiringVideo && m_retiringVideo->HasBuffered());
+}
+
+/*! Where video is held to: the current format's run, or during a switch the old format's. */
+int64_t Session::VideoHeldEndMs() const
+{
+  return m_video.HasBuffered() ? m_video.BufferedEndMs() : m_retiringVideo->BufferedEndMs();
+}
+
+/*! The player time to send: during a switch, no earlier than where the old format is held to. */
+int64_t Session::RequestTimeMs() const
+{
+  if (m_retiringVideo && !m_video.HasBuffered())
+    return std::max(m_playerTimeMs.load(), m_switchStartMs);
+  return m_playerTimeMs;
 }
 
 int64_t Session::DurationMs() const
@@ -98,7 +143,7 @@ int32_t Session::TargetReadaheadMs() const
 AbrRequest Session::BuildRequest() const
 {
   AbrRequest request;
-  request.playerTimeMs = m_playerTimeMs;
+  request.playerTimeMs = RequestTimeMs();
   if (m_viewportWidth && m_viewportHeight)
   {
     request.viewportWidth = m_viewportWidth;
@@ -127,6 +172,8 @@ std::vector<BufferedRange> Session::BufferedRanges() const
     if (format->HasBuffered())
       ranges.push_back(format->Buffered());
   }
+  if (m_retiringVideo)
+    ranges.push_back(HeldToTheEnd(m_retiringVideo->Id()));
   return ranges;
 }
 
@@ -138,6 +185,8 @@ std::vector<FormatId> Session::InitializedFormats() const
     if (format->Initialized())
       formats.push_back(format->Id());
   }
+  if (m_retiringVideo)
+    formats.push_back(m_retiringVideo->Id());
   return formats;
 }
 
@@ -254,8 +303,11 @@ void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
     }
     return;
   }
-  if (format->AddSegment(header))
-    sink.OnMediaSegment(format->Id(), header, segment.data);
+  if (!format->AddSegment(header))
+    return;
+  if (format == &m_video)
+    m_retiringVideo.reset();
+  sink.OnMediaSegment(format->Id(), header, segment.data);
 }
 
 bool Session::OnFormatInitializationMetadata(const std::vector<uint8_t>& payload)
