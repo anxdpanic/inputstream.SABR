@@ -8,7 +8,8 @@ H.264 or AV1 video format with AAC audio (MP4), or every VP9 one with Opus (WebM
 height, starting with the smallest so the add-on's quality choice takes over, every audio track (the
 best format of each, the default track first), and up to ten caption tracks as WebVTT files with setSubtitles,
 as a calling add-on would pass them, and plays the response's SABR address with the ListItem
-properties inputstream.sabr reads.
+properties inputstream.sabr reads. While the video plays it serves reloads (reload_url) from a local HTTP
+server, fetching a fresh player response from the same client; each is logged to /tmp/sabr-reloads.txt.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
@@ -17,9 +18,12 @@ The client key is one of the YouTube add-on's player clients (default android), 
 signed in with the add-on's sign-in. A max kbit/s caps the bandwidth the quality may use, and starts
 playback at the tallest format, so the cap makes the add-on switch down.
 """
+import http.server
 import json
 import os
 import sys
+import threading
+import time
 import urllib.parse
 import urllib.request
 
@@ -34,6 +38,7 @@ sys.path.insert(0, xbmcaddon.Addon().getAddonInfo('path'))
 from resources.lib.youtube import innertube  # noqa: E402
 
 OUT = '/tmp/sabr-play.json'
+RELOADS = '/tmp/sabr-reloads.txt'
 CAPTIONS = '/tmp/sabr-captions'
 MAX_CAPTIONS = 10
 DEFAULT_MAX_HEIGHT = 1080
@@ -44,9 +49,12 @@ def client_named(key):
     return next(client for client in innertube.PLAYER_CLIENTS + [innertube.TV] if client['key'] == key)
 
 
-def player_response(video_id, client):
-    """The client's player response for the video: signed in for the TV client, signed out otherwise."""
+def player_response(video_id, client, reload_token=None):
+    """The client's player response for the video: signed in for the TV client, signed out otherwise.
+    A reload passes the server's reload token, when it sent one."""
     body = innertube._player_body(video_id, innertube.new_cpn(), client)
+    if reload_token:
+        body['playbackContext']['reloadPlaybackContext'] = {'reloadPlaybackParams': {'token': reload_token}}
     return innertube.InnerTube()._post('player', body, client, use_auth=client is innertube.TV)
 
 
@@ -149,7 +157,7 @@ def caption_file(video_id, track, client):
     return target
 
 
-def list_item(url, config, audios, videos, client, max_kbps):
+def list_item(url, config, audios, videos, client, max_kbps, reload_url):
     """A ListItem that plays the SABR address through inputstream.sabr."""
     item = xbmcgui.ListItem(path=url)
     item.setContentLookup(False)
@@ -162,6 +170,7 @@ def list_item(url, config, audios, videos, client, max_kbps):
         'client_name': str(client['id']),
         'client_version': client['context']['clientVersion'],
         'user_agent': client['ua'],
+        'reload_url': reload_url,
     }
     if max_kbps:
         properties['max_bandwidth'] = str(max_kbps * 1000)
@@ -170,6 +179,54 @@ def list_item(url, config, audios, videos, client, max_kbps):
     for name, value in properties.items():
         item.setProperty('inputstream.sabr.' + name, value)
     return item
+
+
+def reload_reply(video_id, client, query):
+    """The form-encoded reload reply from a fresh player response, or None when it has no SABR address."""
+    token = query.get('token', [None])[0]
+    response = player_response(video_id, client, token)
+    url = response.get('streamingData', {}).get('serverAbrStreamingUrl')
+    config = ustreamer_config(response)
+    with open(RELOADS, 'a') as handle:
+        handle.write('%s reason=%s token=%s fresh=%s\n' % (time.strftime('%H:%M:%S'), query.get('reason', ['?'])[0],
+                                                          bool(token), bool(url and config)))
+    if not (url and config):
+        return None
+    return urllib.parse.urlencode({'url': url, 'ustreamer_config': config})
+
+
+def reload_server(video_id, client):
+    """A local HTTP server answering the add-on's reloads, running on its own thread."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            parsed = urllib.parse.urlparse(self.path)
+            reply = reload_reply(video_id, client, urllib.parse.parse_qs(parsed.query)) \
+                if parsed.path == '/reload' else None
+            if reply is None:
+                self.send_error(404 if parsed.path != '/reload' else 502)
+                return
+            body = reply.encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/x-www-form-urlencoded')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def wait_while_playing(player, monitor):
+    """Waits for playback to start (up to 30 s), then for it to end."""
+    for _ in range(30):
+        if player.isPlaying() or monitor.waitForAbort(1):
+            break
+    while player.isPlaying() and not monitor.waitForAbort(1):
+        pass
 
 
 def write_summary(summary):
@@ -201,9 +258,14 @@ def main(args):
     summary['captions'] = [path for path in captions if path]
     write_summary(summary)
     if url and config and audios and videos:
-        item = list_item(url, config, audios, videos, client, max_kbps)
+        server = reload_server(video_id, client)
+        reload_url = 'http://127.0.0.1:%d/reload' % server.server_address[1]
+        item = list_item(url, config, audios, videos, client, max_kbps, reload_url)
         item.setSubtitles(summary['captions'])
-        xbmc.Player().play(url, item)
+        player = xbmc.Player()
+        player.play(url, item)
+        wait_while_playing(player, xbmc.Monitor())
+        server.shutdown()
 
 
 main(sys.argv[1:])
