@@ -13,6 +13,7 @@ set(CORE_SOURCES
   src/demux/Demuxer.cpp
   src/demux/TrackBuffer.cpp
   src/mp4/Boxes.cpp
+  src/mp4/Colour.cpp
   src/mp4/Fragment.cpp
   src/mp4/InitSegment.cpp
   src/player/Downloader.cpp
@@ -39,6 +40,7 @@ set(CORE_HEADERS
   src/demux/TrackBuffer.h
   src/media/Track.h
   src/mp4/Boxes.h
+  src/mp4/Colour.h
   src/mp4/Fragment.h
   src/mp4/InitSegment.h
   src/net/Transport.h

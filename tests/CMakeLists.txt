@@ -6,6 +6,7 @@ set(TEST_SOURCES
   demux/DemuxerTest.cpp
   demux/TrackBufferTest.cpp
   mp4/BoxesTest.cpp
+  mp4/ColourTest.cpp
   mp4/FragmentTest.cpp
   mp4/InitSegmentTest.cpp
   player/DownloaderTest.cpp

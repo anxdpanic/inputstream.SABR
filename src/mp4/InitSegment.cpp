@@ -7,6 +7,7 @@
 #include "InitSegment.h"
 
 #include "Boxes.h"
+#include "Colour.h"
 
 #include <initializer_list>
 
@@ -140,6 +141,7 @@ bool ParseVisualSampleEntry(const Box& entry, TrackInfo& track)
   if (reader.Failed() || entry.size < VISUAL_SAMPLE_ENTRY_SIZE)
     return false;
   const Box children = ChildrenAfter(entry, VISUAL_SAMPLE_ENTRY_SIZE);
+  ReadColour(children, track.colour);
   if (entry.type == FourCC("avc1") || entry.type == FourCC("avc3"))
   {
     track.codec = "h264";
