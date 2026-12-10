@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -22,5 +23,8 @@ namespace sabr::util
  *         text can have.
  */
 bool DecodeBase64(std::string_view text, std::vector<uint8_t>& out);
+
+/*! \brief Encodes bytes as padded base64 in the standard alphabet, as Kodi's curl expects post data. */
+std::string EncodeBase64(const std::vector<uint8_t>& data);
 
 } // namespace sabr::util

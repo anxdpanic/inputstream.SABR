@@ -6,6 +6,8 @@
 
 #include "Base64.h"
 
+#include <algorithm>
+
 namespace sabr::util
 {
 
@@ -62,6 +64,26 @@ bool DecodeBase64(std::string_view text, std::vector<uint8_t>& out)
     }
   }
   return true;
+}
+
+std::string EncodeBase64(const std::vector<uint8_t>& data)
+{
+  static constexpr char ALPHABET[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string text;
+  text.reserve((data.size() + 2) / 3 * 4);
+  for (size_t i = 0; i < data.size(); i += 3)
+  {
+    const size_t count = std::min<size_t>(3, data.size() - i);
+    uint32_t group = static_cast<uint32_t>(data[i]) << 16;
+    if (count > 1)
+      group |= static_cast<uint32_t>(data[i + 1]) << 8;
+    if (count > 2)
+      group |= data[i + 2];
+    for (size_t sextet = 0; sextet < 4; ++sextet)
+      text.push_back(sextet <= count ? ALPHABET[group >> (18 - 6 * sextet) & 0x3F] : '=');
+  }
+  return text;
 }
 
 } // namespace sabr::util
