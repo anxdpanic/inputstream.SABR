@@ -6,6 +6,14 @@
 
 #pragma once
 
+#include "demux/Demuxer.h"
+#include "kodi/KodiTransport.h"
+#include "player/Downloader.h"
+#include "sabr/Session.h"
+
+#include <atomic>
+#include <memory>
+
 #include <kodi/addon-instance/Inputstream.h>
 
 namespace sabr
@@ -14,15 +22,17 @@ namespace sabr
 /*!
  * \brief The Kodi InputStream instance that plays one SABR stream.
  *
- * Kodi creates one per playback. It is the only part of the add-on that speaks Kodi's InputStream API;
- * protocol, parsing and buffering live in the Kodi-free code under src/.
+ * Kodi creates one per playback. It is the only part of the add-on that speaks Kodi's InputStream API:
+ * Open() reads the caller's properties and starts the download, GetStream() describes the two streams
+ * from their init segments, and DemuxRead() hands Kodi the interleaved packets.
  */
 class ATTR_DLL_LOCAL CInputStream : public kodi::addon::CInstanceInputStream
 {
 public:
   explicit CInputStream(const kodi::addon::IInstanceInfo& instance);
+  ~CInputStream() override;
 
-  /*! \brief What this InputStream can do: it demuxes the streams itself. */
+  /*! \brief What this InputStream can do: it demuxes the streams itself and knows their length. */
   void GetCapabilities(kodi::addon::InputstreamCapabilities& capabilities) override;
 
   /*! \brief Starts playing the SABR address and ListItem properties Kodi passes in. */
@@ -30,6 +40,31 @@ public:
 
   /*! \brief Stops playback and releases everything Open() set up. */
   void Close() override;
+
+  bool IsRealTimeStream() override { return false; }
+
+  bool GetStreamIds(std::vector<unsigned int>& ids) override;
+  bool GetStream(int streamid, kodi::addon::InputstreamInfo& info) override;
+  void EnableStream(int streamid, bool enable) override {}
+  bool OpenStream(int streamid) override { return true; }
+
+  /*! \brief The next packet; an empty one while none has arrived, nullptr when playback ended. */
+  DEMUX_PACKET* DemuxRead() override;
+
+  int GetTotalTime() override;
+  int GetTime() override { return static_cast<int>(m_lastPtsMs); }
+
+private:
+  bool StartDownload(const kodi::addon::InputstreamProperty& props);
+  bool CheckCodecs();
+  DEMUX_PACKET* ToDemuxPacket(const demux::Packet& packet);
+  void ReportError(const std::string& message);
+
+  std::unique_ptr<KodiTransport> m_transport;
+  std::unique_ptr<Session> m_session;
+  std::unique_ptr<demux::Demuxer> m_demuxer;
+  std::unique_ptr<player::Downloader> m_downloader;
+  std::atomic<int64_t> m_lastPtsMs{0};
 };
 
 } // namespace sabr
