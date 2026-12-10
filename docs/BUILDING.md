@@ -98,7 +98,7 @@ ctest --test-dir build --output-on-failure
 | Job | Does |
 |---|---|
 | Formatting | `clang-format --dry-run --Werror` (version 18.1.8, Kodi's `.clang-format`) over every `.cpp` and `.h` |
-| Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite |
+| Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite, on x86_64 and aarch64 |
 | Add-on (Linux x86_64) | builds through Kodi's `cmake/addons` at `21.3-Omega`, as above, and uploads the add-on zip |
 
 To format before committing: `pip install clang-format==18.1.8`, then `clang-format -i` on the changed files.
