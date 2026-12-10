@@ -58,6 +58,15 @@ struct MediaHeader
   FormatId formatId;
   int64_t contentLength = 0;
   TimeRange timeRange;
+
+  /*!
+   * \brief Where the segment starts, in milliseconds: start_ms when the server sent it, otherwise from
+   *        the time range (YouTube's replies carry only the time range).
+   */
+  int64_t SegmentStartMs() const;
+
+  /*! \brief How long the segment lasts, in milliseconds, preferring duration_ms like SegmentStartMs(). */
+  int64_t SegmentDurationMs() const;
 };
 
 /*! \brief FORMAT_INITIALIZATION_METADATA: what a format is and how long it runs. */

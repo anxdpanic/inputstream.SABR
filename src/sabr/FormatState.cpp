@@ -47,8 +47,8 @@ void FormatState::StartRun(const MediaHeader& header)
 {
   m_buffered = BufferedRange();
   m_buffered.formatId = m_id;
-  m_buffered.startTimeMs = header.startMs;
-  m_buffered.durationMs = header.durationMs;
+  m_buffered.startTimeMs = header.SegmentStartMs();
+  m_buffered.durationMs = header.SegmentDurationMs();
   m_buffered.startSegmentIndex = header.sequenceNumber;
   m_buffered.endSegmentIndex = header.sequenceNumber;
   m_buffered.timeRange = header.timeRange;
@@ -57,7 +57,8 @@ void FormatState::StartRun(const MediaHeader& header)
 
 void FormatState::ExtendRun(const MediaHeader& header)
 {
-  m_buffered.durationMs = header.startMs + header.durationMs - m_buffered.startTimeMs;
+  m_buffered.durationMs =
+      header.SegmentStartMs() + header.SegmentDurationMs() - m_buffered.startTimeMs;
   m_buffered.endSegmentIndex = header.sequenceNumber;
   if (m_buffered.timeRange.timescale == header.timeRange.timescale)
     m_buffered.timeRange.durationTicks = header.timeRange.startTicks +

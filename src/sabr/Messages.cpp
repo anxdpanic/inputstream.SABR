@@ -69,6 +69,23 @@ bool FormatId::operator==(const FormatId& other) const
   return itag == other.itag && lastModified == other.lastModified && xtags == other.xtags;
 }
 
+int64_t MediaHeader::SegmentStartMs() const
+{
+  if (startMs || !timeRange.timescale)
+    return startMs;
+  return timeRange.startTicks * 1000 / timeRange.timescale;
+}
+
+int64_t MediaHeader::SegmentDurationMs() const
+{
+  if (durationMs || !timeRange.timescale)
+    return durationMs;
+  // From the end, so consecutive segments' rounded times meet.
+  const int64_t endMs =
+      (timeRange.startTicks + timeRange.durationTicks) * 1000 / timeRange.timescale;
+  return endMs - SegmentStartMs();
+}
+
 int64_t SabrSeek::TimeMs() const
 {
   return timescale ? seekMediaTime * 1000 / timescale : 0;

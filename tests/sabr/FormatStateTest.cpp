@@ -99,6 +99,21 @@ TEST(SabrFormatState, FinishesAtTheLastSegment)
   EXPECT_EQ(state.MimeType(), "audio/mp4");
 }
 
+TEST(SabrFormatState, TimesARunFromTimeRangesAlone)
+{
+  FormatState state({299, 1, ""});
+  MediaHeader first;
+  first.sequenceNumber = 1;
+  first.timeRange = {0, 51712, 15360};
+  MediaHeader second;
+  second.sequenceNumber = 2;
+  second.timeRange = {51712, 66560, 15360};
+  ASSERT_TRUE(state.AddSegment(first));
+  ASSERT_TRUE(state.AddSegment(second));
+  EXPECT_EQ(state.Buffered().startTimeMs, 0);
+  EXPECT_EQ(state.BufferedEndMs(), 7700);
+}
+
 TEST(SabrFormatState, DoesNotFinishWithoutMetadata)
 {
   FormatState state({140, 1, ""});

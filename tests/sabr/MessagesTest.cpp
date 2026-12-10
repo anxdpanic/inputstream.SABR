@@ -234,3 +234,29 @@ TEST(SabrMessages, ComparesFormatIds)
   b.xtags.clear();
   EXPECT_NE(a, b);
 }
+
+TEST(SabrMessages, PrefersTheHeadersMilliseconds)
+{
+  MediaHeader header;
+  header.startMs = 5000;
+  header.durationMs = 5000;
+  header.timeRange = {1, 2, 3};
+  EXPECT_EQ(header.SegmentStartMs(), 5000);
+  EXPECT_EQ(header.SegmentDurationMs(), 5000);
+}
+
+TEST(SabrMessages, TakesSegmentTimesFromTheTimeRange)
+{
+  // As a reply carried them: segment 2 of a 15360-tick video format.
+  MediaHeader header;
+  header.timeRange = {51712, 66560, 15360};
+  EXPECT_EQ(header.SegmentStartMs(), 3366);
+  EXPECT_EQ(header.SegmentDurationMs(), 7700 - 3366);
+}
+
+TEST(SabrMessages, HasNoSegmentTimesWithoutEither)
+{
+  MediaHeader header;
+  EXPECT_EQ(header.SegmentStartMs(), 0);
+  EXPECT_EQ(header.SegmentDurationMs(), 0);
+}
