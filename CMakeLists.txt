@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The protocol, parsing and buffering code: no Kodi dependency, so the tests build without Kodi.
 set(CORE_SOURCES
+  src/demux/TrackBuffer.cpp
   src/mp4/Boxes.cpp
   src/mp4/Fragment.cpp
   src/mp4/InitSegment.cpp
@@ -26,6 +27,8 @@ set(CORE_SOURCES
 )
 
 set(CORE_HEADERS
+  src/demux/Packet.h
+  src/demux/TrackBuffer.h
   src/mp4/Boxes.h
   src/mp4/Fragment.h
   src/mp4/InitSegment.h

@@ -3,6 +3,7 @@ include(GoogleTest)
 
 # One test program for the whole core library; each source file covers one module.
 set(TEST_SOURCES
+  demux/TrackBufferTest.cpp
   mp4/BoxesTest.cpp
   mp4/FragmentTest.cpp
   mp4/InitSegmentTest.cpp
@@ -19,5 +20,6 @@ set(TEST_SOURCES
 )
 
 add_executable(sabr_tests ${TEST_SOURCES})
+target_include_directories(sabr_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(sabr_tests PRIVATE sabr_core GTest::GTest GTest::Main)
 gtest_discover_tests(sabr_tests)

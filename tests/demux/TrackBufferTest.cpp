@@ -1,0 +1,67 @@
+/*
+ *  Copyright (C) 2026 inputstream.sabr
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSE for more information.
+ */
+
+#include "demux/TrackBuffer.h"
+#include "mp4/Mp4Samples.h"
+
+#include <gtest/gtest.h>
+
+using namespace sabr::demux;
+using namespace mp4test;
+
+TEST(DemuxTrackBuffer, TakesTheTrackFromTheInitSegment)
+{
+  TrackBuffer buffer(STREAM_AUDIO);
+  EXPECT_FALSE(buffer.HasTrack());
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("soun", 48000)));
+  EXPECT_TRUE(buffer.HasTrack());
+  EXPECT_EQ(buffer.Track().codec, "eac3");
+  EXPECT_EQ(buffer.Track().timescale, 48000u);
+}
+
+TEST(DemuxTrackBuffer, RejectsAMalformedInitSegment)
+{
+  TrackBuffer buffer(STREAM_AUDIO);
+  EXPECT_FALSE(buffer.SetInitSegment({1, 2, 3}));
+  EXPECT_FALSE(buffer.HasTrack());
+}
+
+TEST(DemuxTrackBuffer, QueuesSamplesInMicroseconds)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(90000, 3000, 2, 10)));
+  EXPECT_EQ(buffer.NextDtsUs(), 1000000);
+  EXPECT_EQ(buffer.EndUs(), 1000000 + 2 * 33333);
+  const Packet first = buffer.Pop();
+  EXPECT_EQ(first.stream, STREAM_VIDEO);
+  EXPECT_EQ(first.dtsUs, 1000000);
+  EXPECT_EQ(first.ptsUs, 1000000);
+  EXPECT_EQ(first.durationUs, 33333);
+  EXPECT_TRUE(first.keyframe);
+  EXPECT_EQ(first.data, (Bytes{10}));
+  const Packet second = buffer.Pop();
+  EXPECT_FALSE(second.keyframe);
+  EXPECT_EQ(second.data, (Bytes{11}));
+  EXPECT_TRUE(buffer.Empty());
+  EXPECT_EQ(buffer.EndUs(), 0);
+}
+
+TEST(DemuxTrackBuffer, NeedsTheTrackBeforeMedia)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  EXPECT_FALSE(buffer.AddMediaSegment(MediaSegmentFor(0, 3000, 1, 0)));
+}
+
+TEST(DemuxTrackBuffer, ClearsPacketsButKeepsTheTrack)
+{
+  TrackBuffer buffer(STREAM_AUDIO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("soun", 48000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 1536, 3, 0)));
+  buffer.Clear();
+  EXPECT_TRUE(buffer.Empty());
+  EXPECT_TRUE(buffer.HasTrack());
+}
