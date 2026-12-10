@@ -7,6 +7,7 @@
 #pragma once
 
 #include "media/Track.h"
+#include "sabr/Properties.h"
 
 #include <kodi/addon-instance/Inputstream.h>
 
@@ -18,6 +19,9 @@ namespace sabr
  *        (with HDR metadata), for audio the channels, rate and sample bits.
  */
 void DescribeTrack(const media::TrackInfo& track, kodi::addon::InputstreamInfo& info);
+
+/*! \brief Adds an audio track's language, name and flags (default, original, dubbed) to its stream. */
+void DescribeAudioTrack(const AudioTrack& track, kodi::addon::InputstreamInfo& info);
 
 /*! \brief Kodi's profile for a codec's own profile number; CodecProfileUnknown when there isn't one. */
 STREAMCODEC_PROFILE KodiProfile(const std::string& codec, int profile);

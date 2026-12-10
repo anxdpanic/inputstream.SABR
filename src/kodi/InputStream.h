@@ -50,7 +50,9 @@ public:
   bool GetStreamIds(std::vector<unsigned int>& ids) override;
   bool GetStream(int streamid, kodi::addon::InputstreamInfo& info) override;
   void EnableStream(int streamid, bool enable) override {}
-  bool OpenStream(int streamid) override { return true; }
+
+  /*! \brief Kodi opens a stream to play it: an audio stream of another track switches to that track. */
+  bool OpenStream(int streamid) override;
 
   /*! \brief The next packet; an empty one while none has arrived, nullptr when playback ended. */
   DEMUX_PACKET* DemuxRead() override;
@@ -76,6 +78,9 @@ private:
   bool CheckCodecs();
   DEMUX_PACKET* ToDemuxPacket(const demux::Packet& packet);
   DEMUX_PACKET* StreamChangePacket();
+  int AudioStreamId(size_t trackIndex) const;
+  bool IsAudioTrackStream(int streamid) const;
+  void StartWithAudioTrack(const FormatId& format);
   static void LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond);
   /*! \brief Logs the error in English and shows the viewer its message in their language. */
   void ReportError(const Error& error);
@@ -88,6 +93,10 @@ private:
   /*! The display's size, kept for a download started after Kodi gave it. */
   std::atomic<uint32_t> m_displayWidth{0};
   std::atomic<uint32_t> m_displayHeight{0};
+  /*! The caller's audio tracks, offered as streams STREAM_AUDIO, STREAM_AUDIO + 1, ... */
+  std::vector<AudioTrack> m_audioTracks;
+  /*! The stream id the playing audio's packets carry. */
+  std::atomic<int> m_audioStreamId{demux::STREAM_AUDIO};
 };
 
 } // namespace sabr

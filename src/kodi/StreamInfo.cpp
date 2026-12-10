@@ -122,6 +122,20 @@ STREAMCODEC_PROFILE KodiProfile(const std::string& codec, int profile)
   return CodecProfileUnknown;
 }
 
+void DescribeAudioTrack(const AudioTrack& track, kodi::addon::InputstreamInfo& info)
+{
+  info.SetLanguage(track.language);
+  info.SetName(track.name);
+  uint32_t flags = INPUTSTREAM_FLAG_NONE;
+  if (track.isDefault)
+    flags |= INPUTSTREAM_FLAG_DEFAULT;
+  if (track.original)
+    flags |= INPUTSTREAM_FLAG_ORIGINAL;
+  if (track.dubbed)
+    flags |= INPUTSTREAM_FLAG_DUB;
+  info.SetFlags(flags);
+}
+
 void DescribeTrack(const media::TrackInfo& track, kodi::addon::InputstreamInfo& info)
 {
   info.SetCodecName(track.codec);

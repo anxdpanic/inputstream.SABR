@@ -77,16 +77,58 @@ void CInputStream::Close()
 bool CInputStream::GetStreamIds(std::vector<unsigned int>& ids)
 {
   ids = {demux::STREAM_VIDEO, demux::STREAM_AUDIO};
+  for (size_t track = 1; track < m_audioTracks.size(); ++track)
+    ids.push_back(static_cast<unsigned int>(AudioStreamId(track)));
   return true;
 }
 
+/*! Video, or an audio stream: every audio track is described with the playing track's format. */
 bool CInputStream::GetStream(int streamid, kodi::addon::InputstreamInfo& info)
 {
+  const demux::StreamId stream =
+      streamid == demux::STREAM_VIDEO ? demux::STREAM_VIDEO : demux::STREAM_AUDIO;
   media::TrackInfo track;
-  if (!m_demuxer || !m_demuxer->Track(static_cast<demux::StreamId>(streamid), track))
+  if (!m_demuxer || !m_demuxer->Track(stream, track))
     return false;
   DescribeTrack(track, info);
+  if (IsAudioTrackStream(streamid))
+    DescribeAudioTrack(m_audioTracks[streamid - demux::STREAM_AUDIO], info);
   return true;
+}
+
+bool CInputStream::OpenStream(int streamid)
+{
+  if (!IsAudioTrackStream(streamid) || streamid == m_audioStreamId || !m_downloader)
+    return true;
+  const AudioTrack& track = m_audioTracks[streamid - demux::STREAM_AUDIO];
+  kodi::Log(ADDON_LOG_INFO, "%sswitching audio to track %s (itag %d)", LOG_PREFIX, track.id.c_str(),
+            track.format.itag);
+  m_audioStreamId = streamid;
+  m_downloader->SelectAudioTrack(track);
+  return true;
+}
+
+int CInputStream::AudioStreamId(size_t trackIndex) const
+{
+  return demux::STREAM_AUDIO + static_cast<int>(trackIndex);
+}
+
+bool CInputStream::IsAudioTrackStream(int streamid) const
+{
+  return streamid >= demux::STREAM_AUDIO && streamid < AudioStreamId(m_audioTracks.size());
+}
+
+/*! The playing audio's stream is the track playback starts with, named to the server from the start. */
+void CInputStream::StartWithAudioTrack(const FormatId& format)
+{
+  for (size_t track = 0; track < m_audioTracks.size(); ++track)
+  {
+    if (m_audioTracks[track].format != format)
+      continue;
+    m_audioStreamId = AudioStreamId(track);
+    m_downloader->SelectAudioTrack(m_audioTracks[track]);
+    return;
+  }
 }
 
 DEMUX_PACKET* CInputStream::DemuxRead()
@@ -164,6 +206,8 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   m_demuxer = std::make_unique<demux::Demuxer>();
   m_downloader = std::make_unique<player::Downloader>(*m_session, *m_demuxer);
   m_downloader->SetVideoCandidates(playback.videoCandidates, &CInputStream::LogQualitySwitch);
+  m_audioTracks = playback.audioTracks;
+  StartWithAudioTrack(playback.session.audioFormat);
   m_downloader->SetDisplaySize(m_displayWidth, m_displayHeight);
   m_downloader->Start();
   return true;
@@ -204,7 +248,7 @@ DEMUX_PACKET* CInputStream::ToDemuxPacket(const demux::Packet& packet)
     return nullptr;
   std::memcpy(out->pData, packet.data.data(), packet.data.size());
   out->iSize = static_cast<int>(packet.data.size());
-  out->iStreamId = packet.stream;
+  out->iStreamId = packet.stream == demux::STREAM_AUDIO ? m_audioStreamId.load() : packet.stream;
   out->dts = static_cast<double>(packet.dtsUs);
   out->pts = static_cast<double>(packet.ptsUs);
   out->duration = static_cast<double>(packet.durationUs);
