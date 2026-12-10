@@ -11,6 +11,7 @@ set(TEST_SOURCES
   sabr/ContextStoreTest.cpp
   sabr/FormatStateTest.cpp
   sabr/MessagesTest.cpp
+  sabr/PropertiesTest.cpp
   sabr/RequestTest.cpp
   sabr/SessionTest.cpp
   ump/PartParserTest.cpp
