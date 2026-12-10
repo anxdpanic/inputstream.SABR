@@ -82,6 +82,11 @@ struct TrackInfo
   /*! Ticks per second of the sample times. */
   uint32_t timescale = 0;
   std::string codec;
+  /*!
+   * The codec's own profile number, -1 when unknown: H.264's profile_idc (100 for High), VP9's profile
+   * (2 for 10-bit 4:2:0) or AV1's seq_profile (0 for Main).
+   */
+  int profile = -1;
   std::vector<uint8_t> extraData;
   uint32_t width = 0;
   uint32_t height = 0;

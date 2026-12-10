@@ -8,6 +8,7 @@
 
 #include "Boxes.h"
 #include "Colour.h"
+#include "media/CodecProfile.h"
 
 #include <initializer_list>
 
@@ -145,12 +146,18 @@ bool ParseVisualSampleEntry(const Box& entry, TrackInfo& track)
   if (entry.type == FourCC("avc1") || entry.type == FourCC("avc3"))
   {
     track.codec = "h264";
-    return CopyPayload(children, FourCC("avcC"), track.extraData);
+    if (!CopyPayload(children, FourCC("avcC"), track.extraData))
+      return false;
+    track.profile = media::H264Profile(track.extraData);
+    return true;
   }
   if (entry.type == FourCC("av01"))
   {
     track.codec = "av1";
-    return CopyPayload(children, FourCC("av1C"), track.extraData);
+    if (!CopyPayload(children, FourCC("av1C"), track.extraData))
+      return false;
+    track.profile = media::Av1Profile(track.extraData);
+    return true;
   }
   return true;
 }

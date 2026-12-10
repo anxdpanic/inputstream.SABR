@@ -90,6 +90,7 @@ TEST(Mp4InitSegment, ReadsH264Track)
   EXPECT_EQ(track.trackId, 1u);
   EXPECT_EQ(track.timescale, 15360u);
   EXPECT_EQ(track.codec, "h264");
+  EXPECT_EQ(track.profile, 100);
   EXPECT_EQ(track.extraData, avcC);
   EXPECT_EQ(track.width, 1920u);
   EXPECT_EQ(track.height, 1080u);
@@ -104,6 +105,7 @@ TEST(Mp4InitSegment, ReadsAv1Track)
   TrackInfo track;
   ASSERT_TRUE(ParseInitSegment(init.data(), init.size(), track));
   EXPECT_EQ(track.codec, "av1");
+  EXPECT_EQ(track.profile, 0);
   EXPECT_EQ(track.extraData, av1C);
   EXPECT_EQ(track.width, 3840u);
 }

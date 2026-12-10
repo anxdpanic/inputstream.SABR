@@ -9,6 +9,7 @@
 #include "Colour.h"
 #include "Ebml.h"
 #include "Ids.h"
+#include "media/CodecProfile.h"
 
 #include <cmath>
 #include <map>
@@ -73,6 +74,16 @@ void ReadAudio(const Element& entry, media::TrackInfo& track)
     track.sampleRate = static_cast<uint32_t>(std::lround(ReadFloat(frequency)));
 }
 
+/*! The codec's profile from its CodecPrivate, for the codecs that carry one there. */
+int ProfileOf(const media::TrackInfo& track)
+{
+  if (track.codec == "vp9")
+    return media::Vp9Profile(track.extraData);
+  if (track.codec == "av1")
+    return media::Av1Profile(track.extraData);
+  return -1;
+}
+
 void ReadCodec(const Element& entry, media::TrackInfo& track)
 {
   Element codecId, codecPrivate;
@@ -80,6 +91,7 @@ void ReadCodec(const Element& entry, media::TrackInfo& track)
     track.codec = KodiCodec(ReadString(codecId));
   if (FindChild(entry, ID_CODEC_PRIVATE, codecPrivate))
     track.extraData = ReadBinary(codecPrivate);
+  track.profile = ProfileOf(track);
 }
 
 media::TrackType TrackTypeOf(const Element& entry)

@@ -75,6 +75,24 @@ TEST(WebmInitSegment, ReadsAnOpusTrack)
   EXPECT_EQ(track.defaultSampleDuration, 0u);
 }
 
+TEST(WebmInitSegment, ReadsTheVp9Profile)
+{
+  // YouTube's HDR VP9 (itag 330): profile 2, level 11, 10-bit, 4:2:0.
+  const Bytes features{0x01, 0x01, 0x02, 0x02, 0x01, 0x0b, 0x03, 0x01, 0x0a, 0x04, 0x01, 0x00};
+  const Bytes init = InitSegment(Cat({VideoEntry("V_VP9"), MakeElement(0x63A2, features)}));
+  media::TrackInfo track;
+  ASSERT_TRUE(webm::ParseInitSegment(init.data(), init.size(), track));
+  EXPECT_EQ(track.profile, 2);
+}
+
+TEST(WebmInitSegment, HasNoProfileWithoutCodecPrivate)
+{
+  const Bytes init = InitSegment(VideoEntry("V_VP9"));
+  media::TrackInfo track;
+  ASSERT_TRUE(webm::ParseInitSegment(init.data(), init.size(), track));
+  EXPECT_EQ(track.profile, -1);
+}
+
 TEST(WebmInitSegment, ReadsAnAv1Track)
 {
   const Bytes init = InitSegment(VideoEntry("V_AV1"));
