@@ -88,12 +88,14 @@ if(BUILD_ADDON)
     src/kodi/ErrorMessage.cpp
     src/kodi/InputStream.cpp
     src/kodi/KodiTransport.cpp
+    src/kodi/StreamInfo.cpp
   )
 
   set(SABR_HEADERS
     src/kodi/ErrorMessage.h
     src/kodi/InputStream.h
     src/kodi/KodiTransport.h
+    src/kodi/StreamInfo.h
   )
 
   set(DEPLIBS sabr_core)

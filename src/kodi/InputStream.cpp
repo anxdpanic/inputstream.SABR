@@ -7,6 +7,7 @@
 #include "InputStream.h"
 
 #include "ErrorMessage.h"
+#include "StreamInfo.h"
 #include "sabr/Properties.h"
 
 #include <chrono>
@@ -23,26 +24,6 @@ namespace
 constexpr std::chrono::milliseconds TRACK_TIMEOUT{20000};
 constexpr std::chrono::milliseconds PACKET_WAIT{100};
 constexpr const char* LOG_PREFIX = "inputstream.sabr: ";
-
-/*! The track description of a stream, as Kodi's stream info. */
-void DescribeTrack(const media::TrackInfo& track, kodi::addon::InputstreamInfo& info)
-{
-  info.SetCodecName(track.codec);
-  info.SetExtraData(track.extraData);
-  if (track.type == media::TrackType::VIDEO)
-  {
-    info.SetStreamType(INPUTSTREAM_TYPE_VIDEO);
-    info.SetWidth(track.width);
-    info.SetHeight(track.height);
-  }
-  else
-  {
-    info.SetStreamType(INPUTSTREAM_TYPE_AUDIO);
-    info.SetChannels(track.channels);
-    info.SetSampleRate(track.sampleRate);
-    info.SetBitsPerSample(track.bitsPerSample);
-  }
-}
 
 } // namespace
 
