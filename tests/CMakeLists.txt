@@ -24,6 +24,7 @@ set(TEST_SOURCES
   sabr/SessionTest.cpp
   ump/PartParserTest.cpp
   util/Base64Test.cpp
+  util/PercentDecodeTest.cpp
   webm/ClusterTest.cpp
   webm/ColourTest.cpp
   webm/EbmlTest.cpp
