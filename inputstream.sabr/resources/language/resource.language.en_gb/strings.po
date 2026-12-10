@@ -1,0 +1,20 @@
+# Kodi Media Center language file
+# Addon Name: InputStream SABR
+# Addon id: inputstream.sabr
+# Addon Provider: anxdpanic
+msgid ""
+msgstr ""
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language-Team: English\n"
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "Addon Summary"
+msgid "Plays YouTube's server ABR (SABR) streams"
+msgstr ""
+
+msgctxt "Addon Description"
+msgid "An InputStream for YouTube videos offered only through SABR, YouTube's server-driven adaptive streaming. Another add-on hands it the stream address and the formats to play."
+msgstr ""

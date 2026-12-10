@@ -50,7 +50,7 @@ to the IP address that asked for the player response, so the request has to come
 
 | Folder | Holds |
 |---|---|
-| `inputstream.sabr/` | the add-on's `addon.xml` template |
+| `inputstream.sabr/` | the add-on's `addon.xml` template and its English strings (`resources/language`) |
 | `src/` | the add-on: protocol, MP4 parsing and buffering in plain C++ (`sabr_core`), Kodi's API in `src/kodi/` |
 | `tests/` | googletest suites for `sabr_core`, one file per module |
 | `tools/` | `vero-build.sh` (build, test and install on a device over ssh), `play.py` (play a video through the add-on) |
