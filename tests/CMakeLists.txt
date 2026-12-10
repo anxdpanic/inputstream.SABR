@@ -3,6 +3,7 @@ include(GoogleTest)
 
 # One test program for the whole core library; each source file covers one module.
 set(TEST_SOURCES
+  demux/DemuxerTest.cpp
   demux/TrackBufferTest.cpp
   mp4/BoxesTest.cpp
   mp4/FragmentTest.cpp

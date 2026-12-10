@@ -10,6 +10,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The protocol, parsing and buffering code: no Kodi dependency, so the tests build without Kodi.
 set(CORE_SOURCES
+  src/demux/Demuxer.cpp
   src/demux/TrackBuffer.cpp
   src/mp4/Boxes.cpp
   src/mp4/Fragment.cpp
@@ -27,6 +28,7 @@ set(CORE_SOURCES
 )
 
 set(CORE_HEADERS
+  src/demux/Demuxer.h
   src/demux/Packet.h
   src/demux/TrackBuffer.h
   src/mp4/Boxes.h
@@ -51,6 +53,8 @@ set(CORE_HEADERS
 add_library(sabr_core STATIC ${CORE_SOURCES} ${CORE_HEADERS})
 target_include_directories(sabr_core PUBLIC src)
 set_target_properties(sabr_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+find_package(Threads REQUIRED)
+target_link_libraries(sabr_core PUBLIC Threads::Threads)
 
 if(BUILD_ADDON)
   # Kodi's AddonHelpers (through find_package(Kodi)) builds and packages the add-on. Kodi_DIR is the folder

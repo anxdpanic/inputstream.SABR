@@ -1,0 +1,112 @@
+/*
+ *  Copyright (C) 2026 inputstream.sabr
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSE for more information.
+ */
+
+#include "demux/Demuxer.h"
+#include "mp4/Mp4Samples.h"
+
+#include <thread>
+
+#include <gtest/gtest.h>
+
+using namespace sabr;
+using namespace sabr::demux;
+using namespace mp4test;
+using namespace std::chrono_literals;
+
+namespace
+{
+const FormatId AUDIO{140, 1, ""};
+const FormatId VIDEO{137, 2, ""};
+
+/*! A demuxer with both tracks: audio at 48 kHz, video at 90 kHz. */
+std::unique_ptr<Demuxer> WithTracks()
+{
+  auto demuxer = std::make_unique<Demuxer>(AUDIO, VIDEO);
+  demuxer->OnInitSegment(AUDIO, InitSegmentFor("soun", 48000));
+  demuxer->OnInitSegment(VIDEO, InitSegmentFor("vide", 90000));
+  return demuxer;
+}
+
+std::vector<StreamId> TakeAll(Demuxer& demuxer)
+{
+  std::vector<StreamId> streams;
+  Packet packet;
+  while (demuxer.WaitForPacket(packet, 0ms) == ReadResult::PACKET)
+    streams.push_back(packet.stream);
+  return streams;
+}
+} // namespace
+
+TEST(DemuxDemuxer, ReadsBothTracks)
+{
+  auto demuxer = WithTracks();
+  EXPECT_TRUE(demuxer->HasTracks());
+  mp4::TrackInfo track;
+  ASSERT_TRUE(demuxer->Track(STREAM_VIDEO, track));
+  EXPECT_EQ(track.codec, "h264");
+  ASSERT_TRUE(demuxer->Track(STREAM_AUDIO, track));
+  EXPECT_EQ(track.codec, "eac3");
+}
+
+TEST(DemuxDemuxer, InterleavesByDecodeTime)
+{
+  auto demuxer = WithTracks();
+  // Audio samples every 0.5 s from 0, video samples every 1 s from 0.25 s.
+  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 4, 0));
+  demuxer->OnMediaSegment(VIDEO, {}, MediaSegmentFor(22500, 90000, 2, 0));
+  demuxer->SetEnded();
+  EXPECT_EQ(TakeAll(*demuxer), (std::vector<StreamId>{STREAM_AUDIO, STREAM_VIDEO, STREAM_AUDIO,
+                                                      STREAM_AUDIO, STREAM_VIDEO, STREAM_AUDIO}));
+  Packet packet;
+  EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::ENDED);
+}
+
+TEST(DemuxDemuxer, WaitsForTheOtherStream)
+{
+  auto demuxer = WithTracks();
+  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 2, 0));
+  Packet packet;
+  EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::WAITING);
+  demuxer->OnMediaSegment(VIDEO, {}, MediaSegmentFor(0, 90000, 1, 0));
+  EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::PACKET);
+}
+
+TEST(DemuxDemuxer, WakesWhenASegmentArrives)
+{
+  auto demuxer = WithTracks();
+  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 1, 0));
+  std::thread delivery([&]
+                       { demuxer->OnMediaSegment(VIDEO, {}, MediaSegmentFor(0, 90000, 1, 0)); });
+  Packet packet;
+  EXPECT_EQ(demuxer->WaitForPacket(packet, 5000ms), ReadResult::PACKET);
+  delivery.join();
+}
+
+TEST(DemuxDemuxer, ClearsPacketsAfterASeek)
+{
+  auto demuxer = WithTracks();
+  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 2, 0));
+  demuxer->SetEnded();
+  demuxer->Clear();
+  Packet packet;
+  EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::WAITING);
+  EXPECT_TRUE(demuxer->HasTracks());
+}
+
+TEST(DemuxDemuxer, ReportsUnreadableSegments)
+{
+  auto demuxer = WithTracks();
+  demuxer->OnMediaSegment(VIDEO, {}, {1, 2, 3, 4, 5, 6, 7, 8, 9});
+  EXPECT_TRUE(demuxer->Failed());
+  EXPECT_NE(demuxer->Error().find("itag 137"), std::string::npos);
+}
+
+TEST(DemuxDemuxer, IgnoresOtherFormats)
+{
+  auto demuxer = WithTracks();
+  demuxer->OnMediaSegment({251, 0, ""}, {}, {1, 2, 3});
+  EXPECT_FALSE(demuxer->Failed());
+}
