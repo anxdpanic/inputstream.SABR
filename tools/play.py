@@ -3,9 +3,10 @@
 """Play a YouTube video through inputstream.sabr, for testing the add-on on a device.
 
 Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask a client
-(an app client signed out, or the TV client signed in) for the video's player response, picks an H.264
-or AV1 video format with AAC audio (MP4), or a VP9 one with Opus (WebM), SDR or HDR, and plays the
-response's SABR address with the ListItem properties inputstream.sabr reads.
+(an app client signed out, or the TV client signed in) for the video's player response, offers every
+H.264 or AV1 video format with AAC audio (MP4), or every VP9 one with Opus (WebM), SDR or HDR, up to a
+height, starting with the smallest so the add-on's quality choice takes over, and plays the response's
+SABR address with the ListItem properties inputstream.sabr reads.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
@@ -74,11 +75,11 @@ def pick_audio(formats, mime):
     return max(audio, key=lambda f: f.get('bitrate', 0), default=None)
 
 
-def pick_video(formats, matches, max_height):
-    """The tallest video whose codecs string matches, up to max_height."""
+def video_candidates(formats, matches, max_height):
+    """The videos whose codecs string matches, up to max_height, lowest bitrate first."""
     videos = [f for f in formats if f.get('mimeType', '').startswith('video/')
               and matches(codecs_of(f)) and f.get('height', 0) <= max_height]
-    return max(videos, key=lambda f: (f.get('height', 0), f.get('bitrate', 0)), default=None)
+    return sorted(videos, key=lambda f: f.get('bitrate', 0))
 
 
 def format_id(fmt):
@@ -87,7 +88,13 @@ def format_id(fmt):
     return text + (':' + fmt['xtags'] if fmt.get('xtags') else '')
 
 
-def list_item(url, config, audio, video, client):
+def candidate(fmt):
+    """itag:lastModified[:xtags]|bitrate|width|height, as inputstream.sabr reads a video candidate."""
+    return '%s|%d|%d|%d' % (format_id(fmt), fmt.get('bitrate', 0), fmt.get('width', 0),
+                            fmt.get('height', 0))
+
+
+def list_item(url, config, audio, videos, client):
     """A ListItem that plays the SABR address through inputstream.sabr."""
     item = xbmcgui.ListItem(path=url)
     item.setContentLookup(False)
@@ -95,7 +102,8 @@ def list_item(url, config, audio, video, client):
     properties = {
         'ustreamer_config': config,
         'audio_format': format_id(audio),
-        'video_format': format_id(video),
+        'video_format': format_id(videos[0]),
+        'video_formats': ','.join(candidate(video) for video in videos),
         'client_name': str(client['id']),
         'client_version': client['context']['clientVersion'],
         'user_agent': client['ua'],
@@ -119,18 +127,17 @@ def main(args):
     formats = data.get('adaptiveFormats', [])
     url, config = data.get('serverAbrStreamingUrl'), ustreamer_config(response)
     max_height = int(args[3]) if len(args) > 3 else DEFAULT_MAX_HEIGHT
-    audio, video = pick_audio(formats, audio_mime), pick_video(formats, matches, max_height)
+    audio, videos = pick_audio(formats, audio_mime), video_candidates(formats, matches, max_height)
     summary = {'video': video_id, 'client': client['key'],
                'status': response.get('playabilityStatus', {}).get('status'),
                'sabr_url': bool(url), 'ustreamer_config': bool(config),
-               'audio': audio and format_id(audio), 'video_format': video and format_id(video),
-               'audio_mime': audio and audio.get('mimeType'),
-               'video_mime': video and video.get('mimeType'),
+               'audio': audio and format_id(audio), 'audio_mime': audio and audio.get('mimeType'),
+               'video_formats': ['%s %sp %s' % (v['itag'], v.get('height'), codecs_of(v)) for v in videos],
                'reason': response.get('playabilityStatus', {}).get('reason'),
                'sabr_has_n': bool(url) and '&n=' in url}
     write_summary(summary)
-    if url and config and audio and video:
-        xbmc.Player().play(url, list_item(url, config, audio, video, client))
+    if url and config and audio and videos:
+        xbmc.Player().play(url, list_item(url, config, audio, videos, client))
 
 
 main(sys.argv[1:])
