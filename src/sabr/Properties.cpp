@@ -7,6 +7,7 @@
 #include "Properties.h"
 
 #include "util/Base64.h"
+#include "util/PercentDecode.h"
 
 #include <algorithm>
 #include <charconv>
@@ -59,6 +60,45 @@ bool ParseVideoCandidate(const std::string& text, VideoCandidate& candidate)
   return fields.size() == 4 && ParseFormatId(fields[0], candidate.format) &&
          ParseNumber(fields[1], candidate.bitrate) && ParseNumber(fields[2], candidate.width) &&
          ParseNumber(fields[3], candidate.height);
+}
+
+void ReadTrackFlags(const std::string& flags, AudioTrack& track)
+{
+  track.isDefault = flags.find('d') != std::string::npos;
+  track.original = flags.find('o') != std::string::npos;
+  track.dubbed = flags.find('u') != std::string::npos;
+}
+
+bool ParseAudioTrack(const std::string& text, AudioTrack& track)
+{
+  const std::vector<std::string> fields = Split(text, '|');
+  if (fields.size() != 5 || !ParseFormatId(fields[0], track.format) ||
+      !util::PercentDecode(fields[4], track.name))
+    return false;
+  track.id = fields[1];
+  track.language = fields[2];
+  ReadTrackFlags(fields[3], track);
+  return true;
+}
+
+bool HasTrack(const std::vector<AudioTrack>& tracks, const FormatId& format)
+{
+  return std::any_of(tracks.begin(), tracks.end(),
+                     [&format](const AudioTrack& track) { return track.format == format; });
+}
+
+/*! The optional track list, which must include the starting audio format. */
+bool ReadAudioTracks(const std::map<std::string, std::string>& properties,
+                     const FormatId& start,
+                     std::vector<AudioTrack>& tracks,
+                     Error& error)
+{
+  const std::string* found = Find(properties, "audio_tracks");
+  if (!found)
+    return true;
+  if (ParseAudioTracks(*found, tracks) && HasTrack(tracks, start))
+    return true;
+  return PropertyError(ErrorKind::PROPERTY_MALFORMED, "audio_tracks", error);
 }
 
 bool HasFormat(const std::vector<VideoCandidate>& candidates, const FormatId& format)
@@ -168,6 +208,19 @@ bool ParseVideoCandidates(const std::string& text, std::vector<VideoCandidate>& 
   return !candidates.empty();
 }
 
+bool ParseAudioTracks(const std::string& text, std::vector<AudioTrack>& tracks)
+{
+  tracks.clear();
+  for (const std::string& entry : Split(text, ','))
+  {
+    AudioTrack track;
+    if (!ParseAudioTrack(entry, track))
+      return false;
+    tracks.push_back(track);
+  }
+  return !tracks.empty();
+}
+
 bool ReadProperties(const std::string& url,
                     const std::map<std::string, std::string>& properties,
                     PlaybackProperties& out,
@@ -186,7 +239,8 @@ bool ReadProperties(const std::string& url,
       !ReadFormat(properties, "video_format", out.session.videoFormat, error) ||
       !ReadClient(properties, out.session.client, error) ||
       !ReadOptionalBase64(properties, "po_token", out.session.poToken, error) ||
-      !ReadVideoCandidates(properties, out.session.videoFormat, out.videoCandidates, error))
+      !ReadVideoCandidates(properties, out.session.videoFormat, out.videoCandidates, error) ||
+      !ReadAudioTracks(properties, out.session.audioFormat, out.audioTracks, error))
     return false;
   if (const std::string* agent = Find(properties, "user_agent"))
     out.userAgent = *agent;

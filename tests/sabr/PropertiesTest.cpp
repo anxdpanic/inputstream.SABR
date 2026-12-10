@@ -170,3 +170,51 @@ TEST(SabrProperties, RequiresTheStartingFormatAmongTheCandidates)
   ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED,
               "inputstream.sabr.video_formats");
 }
+
+TEST(SabrAudioTracks, ParsesEachTrack)
+{
+  std::vector<AudioTrack> tracks;
+  ASSERT_TRUE(ParseAudioTracks("140:1|en.4|en|do|English%20original,"
+                               "140:2:dGVzdA|es-US.3|es-US|u|Espa%C3%B1ol%20(dubbed)",
+                               tracks));
+  ASSERT_EQ(tracks.size(), 2u);
+  EXPECT_EQ(tracks[0].format.lastModified, 1u);
+  EXPECT_EQ(tracks[0].id, "en.4");
+  EXPECT_EQ(tracks[0].language, "en");
+  EXPECT_EQ(tracks[0].name, "English original");
+  EXPECT_TRUE(tracks[0].isDefault);
+  EXPECT_TRUE(tracks[0].original);
+  EXPECT_FALSE(tracks[0].dubbed);
+  EXPECT_EQ(tracks[1].format.xtags, "dGVzdA");
+  EXPECT_EQ(tracks[1].name, "Espa\xc3\xb1ol (dubbed)");
+  EXPECT_FALSE(tracks[1].isDefault);
+  EXPECT_TRUE(tracks[1].dubbed);
+}
+
+TEST(SabrAudioTracks, RejectsMalformedTracks)
+{
+  std::vector<AudioTrack> tracks;
+  EXPECT_FALSE(ParseAudioTracks("", tracks));
+  EXPECT_FALSE(ParseAudioTracks("140:1|en.4|en|d", tracks));
+  EXPECT_FALSE(ParseAudioTracks("140|en.4|en|d|English", tracks));
+  EXPECT_FALSE(ParseAudioTracks("140:1|en.4|en|d|50%", tracks));
+}
+
+TEST(SabrProperties, ReadsAudioTracks)
+{
+  Properties properties = Complete();
+  properties["inputstream.sabr.audio_tracks"] =
+      "140:1700000000000000|en.4|en|do|English,140:5|de.3|de|u|Deutsch";
+  PlaybackProperties out;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, properties, out, error)) << Describe(error);
+  ASSERT_EQ(out.audioTracks.size(), 2u);
+  EXPECT_EQ(out.audioTracks[1].language, "de");
+}
+
+TEST(SabrProperties, RequiresTheStartingAudioAmongTheTracks)
+{
+  Properties properties = Complete();
+  properties["inputstream.sabr.audio_tracks"] = "140:5|de.3|de|u|Deutsch";
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED, "inputstream.sabr.audio_tracks");
+}
