@@ -53,6 +53,17 @@ cmake -S xbmc/cmake/addons -B build -DADDONS_TO_BUILD=inputstream.sabr \
 cmake --build build
 ```
 
+## Unit tests without Kodi
+
+Everything under `src/` except `src/kodi/` is plain C++17 (the `sabr_core` library), so its tests build on any
+machine with googletest and no Kodi:
+
+```sh
+cmake -S . -B build -DBUILD_ADDON=OFF -DBUILD_TESTING=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
 ## Continuous integration
 
 `.github/workflows/build.yml` runs on every push to `main` and every pull request:
@@ -60,6 +71,7 @@ cmake --build build
 | Job | Does |
 |---|---|
 | Formatting | `clang-format --dry-run --Werror` (version 18.1.8, Kodi's `.clang-format`) over every `.cpp` and `.h` |
+| Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite |
 | Add-on (Linux x86_64) | builds through Kodi's `cmake/addons` at `21.3-Omega`, as below, and uploads the add-on zip |
 
 To format before committing: `pip install clang-format==18.1.8`, then `clang-format -i` on the changed files.
