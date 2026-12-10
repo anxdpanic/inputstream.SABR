@@ -1,0 +1,67 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  ADDON_ID: inputstream.sabr
+  KODI_REF: 21.3-Omega
+  CLANG_FORMAT_VERSION: 18.1.8
+
+jobs:
+  format:
+    name: Formatting
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install clang-format
+        run: pip install "clang-format==${CLANG_FORMAT_VERSION}"
+      - name: Check formatting
+        run: git ls-files -z '*.cpp' '*.h' | xargs -0 --no-run-if-empty clang-format --dry-run --Werror
+
+  addon:
+    name: Add-on (Linux x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the add-on
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.ADDON_ID }}
+      - name: Check out Kodi
+        uses: actions/checkout@v4
+        with:
+          repository: xbmc/xbmc
+          ref: ${{ env.KODI_REF }}
+          path: kodi
+          fetch-depth: 1
+      - name: Write the add-on definition
+        run: |
+          mkdir -p "defs/${ADDON_ID}"
+          echo "${ADDON_ID} https://github.com/${GITHUB_REPOSITORY} ${GITHUB_SHA}" > "defs/${ADDON_ID}/${ADDON_ID}.txt"
+          echo all > "defs/${ADDON_ID}/platforms.txt"
+      - name: Configure
+        run: >
+          cmake -S kodi/cmake/addons -B build
+          -DADDONS_TO_BUILD="${ADDON_ID}"
+          -DADDONS_DEFINITION_DIR="${GITHUB_WORKSPACE}/defs"
+          -DADDON_SRC_PREFIX="${GITHUB_WORKSPACE}"
+          -DCMAKE_BUILD_TYPE=Release
+          -DPACKAGE_ZIP=ON
+          -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/install"
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Package
+        run: |
+          version=$(sed -n 's/^ *version="\([^"]*\)".*/\1/p' "install/${ADDON_ID}/addon.xml" | head -1)
+          (cd install && zip -qr "../${ADDON_ID}-${version}-linux-x86_64.zip" "${ADDON_ID}")
+          echo "ZIP=${ADDON_ID}-${version}-linux-x86_64.zip" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP }}
+          path: ${{ env.ZIP }}
