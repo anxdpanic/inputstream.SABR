@@ -63,7 +63,13 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
    - `SABR_REDIRECT` moves later requests to another address; `SABR_SEEK` moves playback.
    - `SABR_CONTEXT_UPDATE` and `SABR_CONTEXT_SENDING_POLICY` update the contexts.
    - `SABR_ERROR`, `RELOAD_PLAYER_RESPONSE` and `STREAM_PROTECTION_STATUS` 3 (attestation required) stop playback.
-4. A failed request or a reply cut short is retried (three times, with growing pauses); the rest is fatal.
+4. A failed request or a reply cut short is retried (three times, with growing pauses); the rest is fatal. A
+   segment a reply broke off in is kept and named in the next request (`partial_segments`, with how many bytes
+   are held); YouTube's server then resumes it from that offset (the media header's
+   `offset_from_start_of_segment`), and the two parts are joined. A reply starting it over replaces it.
+5. A gzip-compressed segment (media header compression type 1) is inflated once all of it has arrived.
+6. When the download stops, for a seek or the end of playback, `Session::Abort()` ends the reply being read
+   between two reads, so a seek doesn't wait for a long reply.
 
 Segment times come from each media header's time range (ticks at a timescale): YouTube leaves the header's
 millisecond fields out.
@@ -155,5 +161,6 @@ and both carrying a mastering display and content light levels.
   and every audio track must use one codec. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
   attestation stop with an error saying so.
-- A seek waits for the request in flight to finish before the download restarts.
-- Compressed (gzip) segments and encrypted formats are refused.
+- A segment reaches Kodi only once all of it has arrived, so the first picture after a seek waits for one
+  whole segment (0.4 to 1.4 s on the Vero's connection).
+- Brotli-compressed segments and encrypted formats are refused.
