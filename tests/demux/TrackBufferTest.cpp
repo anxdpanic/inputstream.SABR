@@ -123,6 +123,60 @@ TEST(DemuxTrackBuffer, DropsQueuedPacketsTheNewGenerationOverlaps)
   EXPECT_EQ(times, (std::vector<int64_t>{0, 1000000, 2000000, 3000000}));
 }
 
+TEST(DemuxTrackBuffer, InsertsALateSegmentInTimeOrder)
+{
+  // The new format's segment for 3 s arrives before the one filling 1 s to 3 s.
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 1, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(3 * 15360, 15360, 1, 30)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(1 * 15360, 15360, 2, 10)));
+  std::vector<int64_t> times;
+  while (!buffer.Empty())
+    times.push_back(buffer.Pop().dtsUs);
+  EXPECT_EQ(times, (std::vector<int64_t>{0, 1000000, 2000000, 3000000}));
+}
+
+TEST(DemuxTrackBuffer, DropsASegmentKodiHasMovedPast)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 4, 0)));
+  buffer.Pop();
+  buffer.Pop();
+  // The new format arrives starting at 1 s, behind the packet at 1 s already handed out: the old
+  // format's queued packets play on instead.
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(1 * 15360, 15360, 3, 9)));
+  std::vector<int64_t> times;
+  while (!buffer.Empty())
+    times.push_back(buffer.Pop().dtsUs);
+  EXPECT_EQ(times, (std::vector<int64_t>{2000000, 3000000}));
+}
+
+TEST(DemuxTrackBuffer, SkipsPacketsAlreadyQueued)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
+  buffer.Pop();
+  buffer.Pop();
+  EXPECT_TRUE(buffer.Empty());
+}
+
+TEST(DemuxTrackBuffer, TakesAnyTimeAgainAfterASeek)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(5 * 90000, 90000, 1, 0)));
+  buffer.Pop();
+  buffer.Clear();
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 1, 0)));
+  EXPECT_EQ(buffer.Pop().dtsUs, 0);
+}
+
 TEST(DemuxTrackBuffer, KeepsTheLatestTrackAfterClearing)
 {
   TrackBuffer buffer(STREAM_VIDEO);

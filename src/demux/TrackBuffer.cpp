@@ -11,6 +11,8 @@
 #include "webm/Cluster.h"
 #include "webm/InitSegment.h"
 
+#include <algorithm>
+
 namespace sabr::demux
 {
 
@@ -41,6 +43,7 @@ const media::TrackInfo& TrackBuffer::Track() const
 void TrackBuffer::Clear()
 {
   m_packets.clear();
+  m_handedOut = false;
   ForgetUnusedTracks();
 }
 
@@ -49,19 +52,41 @@ bool TrackBuffer::AddMediaSegment(const std::vector<uint8_t>& data)
   std::vector<media::Sample> samples;
   if (!m_hasTrack || !ParseSamples(data, samples))
     return false;
-  if (!samples.empty())
-    DropOverlappedPackets(ToMicroseconds(samples.front().dts));
+  if (samples.empty() || IsBehindPlayback(samples))
+    return true;
+  DropOverlappedPackets(ToMicroseconds(samples.front().dts), ToMicroseconds(samples.back().dts));
   for (const media::Sample& sample : samples)
-    m_packets.push_back(MakePacket(sample, data));
+    Insert(MakePacket(sample, data));
   return true;
 }
 
-/*! Drops queued packets of earlier generations from where the latest generation's packets start. */
-void TrackBuffer::DropOverlappedPackets(int64_t fromDtsUs)
+/*! Whether a segment starts at or before the last packet handed out, so Kodi has moved past it. */
+bool TrackBuffer::IsBehindPlayback(const std::vector<media::Sample>& samples) const
 {
-  while (!m_packets.empty() && m_packets.back().generation != m_generation &&
-         m_packets.back().dtsUs >= fromDtsUs)
-    m_packets.pop_back();
+  return m_handedOut && ToMicroseconds(samples.front().dts) <= m_lastHandedOutDtsUs;
+}
+
+/*! Drops queued packets of earlier generations within a newer segment's span. */
+void TrackBuffer::DropOverlappedPackets(int64_t fromDtsUs, int64_t toDtsUs)
+{
+  m_packets.erase(std::remove_if(m_packets.begin(), m_packets.end(),
+                                 [&](const Packet& packet)
+                                 {
+                                   return packet.generation != m_generation &&
+                                          packet.dtsUs >= fromDtsUs && packet.dtsUs <= toDtsUs;
+                                 }),
+                  m_packets.end());
+}
+
+/*! Puts a packet in decode-time order, unless one is already queued at that time. */
+void TrackBuffer::Insert(Packet packet)
+{
+  const auto position =
+      std::upper_bound(m_packets.begin(), m_packets.end(), packet.dtsUs,
+                       [](int64_t dtsUs, const Packet& queued) { return dtsUs < queued.dtsUs; });
+  if (position != m_packets.begin() && std::prev(position)->dtsUs == packet.dtsUs)
+    return;
+  m_packets.insert(position, std::move(packet));
 }
 
 /*! Forgets the tracks of generations no packet is queued for, keeping the latest. */
@@ -83,6 +108,8 @@ Packet TrackBuffer::Pop()
 {
   Packet packet = std::move(m_packets.front());
   m_packets.pop_front();
+  m_handedOut = true;
+  m_lastHandedOutDtsUs = packet.dtsUs;
   ForgetUnusedTracks();
   return packet;
 }

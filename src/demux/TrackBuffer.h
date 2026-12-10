@@ -25,8 +25,13 @@ namespace sabr::demux
  *
  * Another init segment mid-stream (the format changed: another quality or audio track) starts a new
  * generation: the segments after it are read with it, and the track description Kodi is given changes
- * when the first of their packets comes up. Queued packets of an earlier generation that the new one
- * overlaps are dropped. Holds no lock: the Demuxer that owns it does.
+ * when the first of their packets comes up.
+ *
+ * Segments can arrive out of order and overlap, mostly around a format switch, so each is merged into the
+ * queue by decode time: a segment starting at or before the last packet handed out is dropped whole (its
+ * tail alone would start without a keyframe), queued packets of an earlier generation that a newer
+ * segment covers are dropped, and packets already queued at the same time are skipped. Holds no lock:
+ * the Demuxer that owns it does.
  */
 class TrackBuffer
 {
@@ -44,7 +49,10 @@ public:
   /*! \brief The next packet's generation. Only call when not Empty(). */
   uint32_t NextGeneration() const { return m_packets.front().generation; }
 
-  /*! \brief Queues a media segment's samples as packets; false when the segment can't be read. */
+  /*!
+   * \brief Merges a media segment's samples into the queue as packets; false when the segment can't be
+   *        read. A segment Kodi has already moved past is dropped, which isn't a failure.
+   */
   bool AddMediaSegment(const std::vector<uint8_t>& data);
 
   bool Empty() const { return m_packets.empty(); }
@@ -72,7 +80,9 @@ private:
   bool ParseSamples(const std::vector<uint8_t>& data, std::vector<media::Sample>& samples) const;
   int64_t ToMicroseconds(int64_t ticks) const;
   Packet MakePacket(const media::Sample& sample, const std::vector<uint8_t>& data) const;
-  void DropOverlappedPackets(int64_t fromDtsUs);
+  bool IsBehindPlayback(const std::vector<media::Sample>& samples) const;
+  void DropOverlappedPackets(int64_t fromDtsUs, int64_t toDtsUs);
+  void Insert(Packet packet);
   void ForgetUnusedTracks();
 
   StreamId m_stream;
@@ -84,6 +94,9 @@ private:
   /*! The tracks of the generations still queued, and the latest. */
   std::map<uint32_t, media::TrackInfo> m_tracks;
   std::deque<Packet> m_packets;
+  /*! The last packet handed out's decode time, while there is one since the start or a seek. */
+  bool m_handedOut = false;
+  int64_t m_lastHandedOutDtsUs = 0;
 };
 
 } // namespace sabr::demux
