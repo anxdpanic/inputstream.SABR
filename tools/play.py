@@ -4,16 +4,17 @@
 
 Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask a client
 (an app client signed out, or the TV client signed in) for the video's player response, offers every
-H.264 or AV1 video format with AAC audio (MP4), or every VP9 one with Opus (WebM), SDR or HDR, up to a
-height, starting with the smallest so the add-on's quality choice takes over, every audio track (the
-best format of each, the default track first), and up to ten caption tracks as WebVTT files with setSubtitles,
+H.264 or AV1 video format with AAC audio (MP4), or every VP9 one with Opus (WebM), SDR or HDR, or a
+mixed ladder (H.264 up to 480p, VP9 above, with AAC and Opus audio), up to a height, starting with the
+smallest so the add-on's quality choice takes over, every audio format of each track with its bitrate (the
+default track's best first), and up to ten caption tracks as WebVTT files with setSubtitles,
 as a calling add-on would pass them, and plays the response's SABR address with the ListItem
 properties inputstream.sabr reads. While the video plays it serves reloads (reload_url) from a local HTTP
 server, fetching a fresh player response from the same client; each is logged to /tmp/sabr-reloads.txt.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
-  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|av1hdr|vp9|vp9hdr[,<max height>[,<max kbit/s>]]]])"
+  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|av1hdr|vp9|vp9hdr|mixed[,<max height>[,<max kbit/s>]]]])"
 The client key is one of the YouTube add-on's player clients (default android), or tv for its TV client,
 signed in with the add-on's sign-in. A max kbit/s caps the bandwidth the quality may use, and starts
 playback at the tallest format, so the cap makes the add-on switch down.
@@ -64,13 +65,17 @@ def ustreamer_config(response):
             .get('mediaUstreamerRequestConfig', {}).get('videoPlaybackUstreamerConfig'))
 
 
-# The video codecs to ask for: which of a format's codecs strings match, and the audio mimeType to pair.
+# The video codecs to ask for: which formats match (by codecs string and height), and the audio mimeTypes.
 CODECS = {
-    'avc1': (lambda codecs: codecs.startswith('avc1'), 'audio/mp4'),
-    'av1': (lambda codecs: codecs.startswith('av01') and av1_bit_depth(codecs) == '08', 'audio/mp4'),
-    'av1hdr': (lambda codecs: codecs.startswith('av01') and av1_bit_depth(codecs) == '10', 'audio/mp4'),
-    'vp9': (lambda codecs: codecs == 'vp9', 'audio/webm'),
-    'vp9hdr': (lambda codecs: codecs == 'vp9.2', 'audio/webm'),
+    'avc1': (lambda codecs, height: codecs.startswith('avc1'), ('audio/mp4',)),
+    'av1': (lambda codecs, height: codecs.startswith('av01') and av1_bit_depth(codecs) == '08',
+            ('audio/mp4',)),
+    'av1hdr': (lambda codecs, height: codecs.startswith('av01') and av1_bit_depth(codecs) == '10',
+               ('audio/mp4',)),
+    'vp9': (lambda codecs, height: codecs == 'vp9', ('audio/webm',)),
+    'vp9hdr': (lambda codecs, height: codecs == 'vp9.2', ('audio/webm',)),
+    'mixed': (lambda codecs, height: codecs.startswith('avc1') if height <= 480 else codecs == 'vp9',
+              ('audio/mp4', 'audio/webm')),
 }
 
 
@@ -85,21 +90,17 @@ def codecs_of(fmt):
     return fmt.get('mimeType', '').partition('codecs="')[2].rstrip('"')
 
 
-def audio_tracks(formats, mime):
-    """The highest-bitrate audio of a mimeType (audio/mp4 is AAC, audio/webm is Opus) for each audio
-    track, the default track first."""
-    best = {}
-    for fmt in formats:
-        if not fmt.get('mimeType', '').startswith(mime):
-            continue
-        track = fmt.get('audioTrack', {}).get('id', '')
-        if fmt.get('bitrate', 0) > best.get(track, {}).get('bitrate', -1):
-            best[track] = fmt
-    return sorted(best.values(), key=lambda f: not f.get('audioTrack', {}).get('audioIsDefault', True))
+def audio_formats(formats, mimes):
+    """Every audio format of the mimeTypes (audio/mp4 is AAC, audio/webm is Opus), the default track
+    first, each track's highest bitrate first."""
+    audios = [f for f in formats if f.get('mimeType', '').startswith(mimes)]
+    return sorted(audios, key=lambda f: (not f.get('audioTrack', {}).get('audioIsDefault', True),
+                                         f.get('audioTrack', {}).get('id', ''), -f.get('bitrate', 0)))
 
 
 def track_entry(fmt):
-    """itag:lastModified[:xtags]|trackId|language|flags|name, as inputstream.sabr reads an audio track."""
+    """itag:lastModified[:xtags]|trackId|language|flags|name|bitrate, as inputstream.sabr reads an audio
+    format."""
     track = fmt.get('audioTrack', {})
     name = track.get('displayName', '')
     flags = ''.join(flag for flag, on in (('d', track.get('audioIsDefault')),
@@ -107,13 +108,13 @@ def track_entry(fmt):
                                            ('u', 'dubbed' in name)) if on)
     track_id = track.get('id', '')
     return '|'.join((format_id(fmt), track_id, track_id.split('.')[0], flags,
-                     urllib.parse.quote(name, safe='')))
+                     urllib.parse.quote(name, safe=''), str(fmt.get('bitrate', 0))))
 
 
 def video_candidates(formats, matches, max_height):
     """The videos whose codecs string matches, up to max_height, lowest bitrate first."""
     videos = [f for f in formats if f.get('mimeType', '').startswith('video/')
-              and matches(codecs_of(f)) and f.get('height', 0) <= max_height]
+              and matches(codecs_of(f), f.get('height', 0)) and f.get('height', 0) <= max_height]
     return sorted(videos, key=lambda f: f.get('bitrate', 0))
 
 
@@ -174,7 +175,7 @@ def list_item(url, config, audios, videos, client, max_kbps, reload_url):
     }
     if max_kbps:
         properties['max_bandwidth'] = str(max_kbps * 1000)
-    if audios[0].get('audioTrack'):
+    if len(audios) > 1:
         properties['audio_tracks'] = ','.join(track_entry(audio) for audio in audios)
     for name, value in properties.items():
         item.setProperty('inputstream.sabr.' + name, value)
@@ -237,19 +238,19 @@ def write_summary(summary):
 def main(args):
     video_id = args[0] if args else 'b7mjp7MDx_w'
     client = client_named(args[1] if len(args) > 1 else 'android')
-    matches, audio_mime = CODECS[args[2] if len(args) > 2 else 'avc1']
+    matches, audio_mimes = CODECS[args[2] if len(args) > 2 else 'avc1']
     response = player_response(video_id, client)
     data = response.get('streamingData', {})
     formats = data.get('adaptiveFormats', [])
     url, config = data.get('serverAbrStreamingUrl'), ustreamer_config(response)
     max_height = int(args[3]) if len(args) > 3 else DEFAULT_MAX_HEIGHT
     max_kbps = int(args[4]) if len(args) > 4 else 0
-    audios, videos = audio_tracks(formats, audio_mime), video_candidates(formats, matches, max_height)
+    audios, videos = audio_formats(formats, audio_mimes), video_candidates(formats, matches, max_height)
     summary = {'video': video_id, 'client': client['key'],
                'status': response.get('playabilityStatus', {}).get('status'),
                'sabr_url': bool(url), 'ustreamer_config': bool(config),
-               'audio_tracks': ['%s %s' % (a['itag'], a.get('audioTrack', {}).get('displayName', ''))
-                                for a in audios],
+               'audio_formats': ['%s %s %dk' % (a['itag'], a.get('audioTrack', {}).get('displayName', ''),
+                                                a.get('bitrate', 0) // 1000) for a in audios],
                'video_formats': ['%s %sp %s' % (v['itag'], v.get('height'), codecs_of(v)) for v in videos],
                'reason': response.get('playabilityStatus', {}).get('reason'),
                'sabr_has_n': bool(url) and '&n=' in url}
