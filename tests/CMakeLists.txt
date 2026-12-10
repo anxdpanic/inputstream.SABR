@@ -20,6 +20,7 @@ set(TEST_SOURCES
   sabr/SessionTest.cpp
   ump/PartParserTest.cpp
   util/Base64Test.cpp
+  webm/EbmlTest.cpp
 )
 
 add_executable(sabr_tests ${TEST_SOURCES})
