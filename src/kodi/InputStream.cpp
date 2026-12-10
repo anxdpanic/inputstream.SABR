@@ -136,8 +136,7 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   }
   m_transport = std::make_unique<KodiTransport>(playback.userAgent);
   m_session = std::make_unique<Session>(playback.session, *m_transport);
-  m_demuxer =
-      std::make_unique<demux::Demuxer>(playback.session.audioFormat, playback.session.videoFormat);
+  m_demuxer = std::make_unique<demux::Demuxer>();
   m_downloader = std::make_unique<player::Downloader>(*m_session, *m_demuxer);
   m_downloader->Start();
   return true;

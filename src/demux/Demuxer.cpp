@@ -9,27 +9,23 @@
 namespace sabr::demux
 {
 
-Demuxer::Demuxer(const FormatId& audio, const FormatId& video)
-  : m_audioFormat(audio), m_videoFormat(video)
-{
-}
-
-void Demuxer::OnInitSegment(const FormatId& format, const std::vector<uint8_t>& data)
+void Demuxer::OnInitSegment(SegmentKind kind,
+                            const FormatId& format,
+                            const std::vector<uint8_t>& data)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  TrackBuffer* buffer = BufferFor(format);
-  if (buffer && !buffer->SetInitSegment(data))
+  if (!BufferFor(kind).SetInitSegment(data))
     Fail("the init segment of itag " + std::to_string(format.itag));
   m_arrived.notify_all();
 }
 
-void Demuxer::OnMediaSegment(const FormatId& format,
+void Demuxer::OnMediaSegment(SegmentKind kind,
+                             const FormatId& format,
                              const MediaHeader& header,
                              const std::vector<uint8_t>& data)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  TrackBuffer* buffer = BufferFor(format);
-  if (buffer && !buffer->AddMediaSegment(data))
+  if (!BufferFor(kind).AddMediaSegment(data))
     Fail("segment " + std::to_string(header.sequenceNumber) + " of itag " +
          std::to_string(format.itag));
   m_arrived.notify_all();
@@ -94,13 +90,9 @@ sabr::Error Demuxer::Error() const
   return m_error;
 }
 
-TrackBuffer* Demuxer::BufferFor(const FormatId& format)
+TrackBuffer& Demuxer::BufferFor(SegmentKind kind)
 {
-  if (format.itag == m_audioFormat.itag)
-    return &m_audio;
-  if (format.itag == m_videoFormat.itag)
-    return &m_video;
-  return nullptr;
+  return kind == SegmentKind::AUDIO ? m_audio : m_video;
 }
 
 /*! The earlier of the two streams' next packets, once the other stream has one queued or has ended. */

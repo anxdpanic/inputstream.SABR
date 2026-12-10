@@ -156,6 +156,7 @@ private:
 
   void Deliver(const PendingSegment& segment, SegmentSink& sink);
   FormatState* FindFormat(int32_t itag);
+  SegmentKind KindOf(const FormatState* format) const;
   bool Fail(ErrorKind kind, const std::string& detail = "");
 
   SessionConfig m_config;

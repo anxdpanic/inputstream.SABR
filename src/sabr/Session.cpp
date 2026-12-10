@@ -299,7 +299,7 @@ void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
     if (!format->Initialized())
     {
       format->MarkInitialized();
-      sink.OnInitSegment(format->Id(), segment.data);
+      sink.OnInitSegment(KindOf(format), format->Id(), segment.data);
     }
     return;
   }
@@ -307,7 +307,7 @@ void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
     return;
   if (format == &m_video)
     m_retiringVideo.reset();
-  sink.OnMediaSegment(format->Id(), header, segment.data);
+  sink.OnMediaSegment(KindOf(format), format->Id(), header, segment.data);
 }
 
 bool Session::OnFormatInitializationMetadata(const std::vector<uint8_t>& payload)
@@ -383,6 +383,11 @@ bool Session::OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload)
     return Fail(ErrorKind::MALFORMED_REPLY, "context policy");
   m_contexts.ApplyPolicy(policy);
   return true;
+}
+
+SegmentKind Session::KindOf(const FormatState* format) const
+{
+  return format == &m_audio ? SegmentKind::AUDIO : SegmentKind::VIDEO;
 }
 
 FormatState* Session::FindFormat(int32_t itag)

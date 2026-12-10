@@ -24,6 +24,7 @@ constexpr int32_t VIDEO_ITAG = 137;
 
 struct Segment
 {
+  SegmentKind kind;
   FormatId format;
   bool init;
   int32_t sequenceNumber;
@@ -33,14 +34,17 @@ struct Segment
 class RecordingSink : public SegmentSink
 {
 public:
-  void OnInitSegment(const FormatId& format, const Bytes& data) override
+  void OnInitSegment(SegmentKind kind, const FormatId& format, const Bytes& data) override
   {
-    segments.push_back({format, true, 0, data});
+    segments.push_back({kind, format, true, 0, data});
   }
 
-  void OnMediaSegment(const FormatId& format, const MediaHeader& header, const Bytes& data) override
+  void OnMediaSegment(SegmentKind kind,
+                      const FormatId& format,
+                      const MediaHeader& header,
+                      const Bytes& data) override
   {
-    segments.push_back({format, false, header.sequenceNumber, data});
+    segments.push_back({kind, format, false, header.sequenceNumber, data});
   }
 
   std::vector<Segment> segments;
@@ -117,6 +121,20 @@ TEST(SabrSession, DeliversInitAndMediaSegments)
   EXPECT_EQ(session.BackoffMs(), 100);
   EXPECT_EQ(session.TargetReadaheadMs(), 20000);
   EXPECT_FALSE(session.Finished());
+}
+
+TEST(SabrSession, SaysWhichStreamEachSegmentBelongsTo)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply()};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  ASSERT_EQ(sink.segments.size(), 4u);
+  EXPECT_EQ(sink.segments[0].kind, SegmentKind::AUDIO);
+  EXPECT_EQ(sink.segments[1].kind, SegmentKind::VIDEO);
+  EXPECT_EQ(sink.segments[2].kind, SegmentKind::AUDIO);
+  EXPECT_EQ(sink.segments[3].kind, SegmentKind::VIDEO);
 }
 
 TEST(SabrSession, ReportsTheClientState)

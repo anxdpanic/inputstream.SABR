@@ -79,7 +79,7 @@ struct Rig
 {
   FakeTransport transport;
   Session session{Config(), transport};
-  Demuxer demuxer{Config().audioFormat, Config().videoFormat};
+  Demuxer demuxer;
   Downloader downloader{session, demuxer, FAST};
 };
 

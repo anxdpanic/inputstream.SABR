@@ -24,9 +24,9 @@ const FormatId VIDEO{137, 2, ""};
 /*! A demuxer with both tracks: audio at 48 kHz, video at 90 kHz. */
 std::unique_ptr<Demuxer> WithTracks()
 {
-  auto demuxer = std::make_unique<Demuxer>(AUDIO, VIDEO);
-  demuxer->OnInitSegment(AUDIO, InitSegmentFor("soun", 48000));
-  demuxer->OnInitSegment(VIDEO, InitSegmentFor("vide", 90000));
+  auto demuxer = std::make_unique<Demuxer>();
+  demuxer->OnInitSegment(SegmentKind::AUDIO, AUDIO, InitSegmentFor("soun", 48000));
+  demuxer->OnInitSegment(SegmentKind::VIDEO, VIDEO, InitSegmentFor("vide", 90000));
   return demuxer;
 }
 
@@ -55,8 +55,8 @@ TEST(DemuxDemuxer, InterleavesByDecodeTime)
 {
   auto demuxer = WithTracks();
   // Audio samples every 0.5 s from 0, video samples every 1 s from 0.25 s.
-  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 4, 0));
-  demuxer->OnMediaSegment(VIDEO, {}, MediaSegmentFor(22500, 90000, 2, 0));
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 24000, 4, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(22500, 90000, 2, 0));
   demuxer->SetEnded();
   EXPECT_EQ(TakeAll(*demuxer), (std::vector<StreamId>{STREAM_AUDIO, STREAM_VIDEO, STREAM_AUDIO,
                                                       STREAM_AUDIO, STREAM_VIDEO, STREAM_AUDIO}));
@@ -67,19 +67,20 @@ TEST(DemuxDemuxer, InterleavesByDecodeTime)
 TEST(DemuxDemuxer, WaitsForTheOtherStream)
 {
   auto demuxer = WithTracks();
-  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 2, 0));
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 24000, 2, 0));
   Packet packet;
   EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::WAITING);
-  demuxer->OnMediaSegment(VIDEO, {}, MediaSegmentFor(0, 90000, 1, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(0, 90000, 1, 0));
   EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::PACKET);
 }
 
 TEST(DemuxDemuxer, WakesWhenASegmentArrives)
 {
   auto demuxer = WithTracks();
-  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 1, 0));
-  std::thread delivery([&]
-                       { demuxer->OnMediaSegment(VIDEO, {}, MediaSegmentFor(0, 90000, 1, 0)); });
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 24000, 1, 0));
+  std::thread delivery(
+      [&]
+      { demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(0, 90000, 1, 0)); });
   Packet packet;
   EXPECT_EQ(demuxer->WaitForPacket(packet, 5000ms), ReadResult::PACKET);
   delivery.join();
@@ -88,7 +89,7 @@ TEST(DemuxDemuxer, WakesWhenASegmentArrives)
 TEST(DemuxDemuxer, ClearsPacketsAfterASeek)
 {
   auto demuxer = WithTracks();
-  demuxer->OnMediaSegment(AUDIO, {}, MediaSegmentFor(0, 24000, 2, 0));
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 24000, 2, 0));
   demuxer->SetEnded();
   demuxer->Clear();
   Packet packet;
@@ -99,15 +100,8 @@ TEST(DemuxDemuxer, ClearsPacketsAfterASeek)
 TEST(DemuxDemuxer, ReportsUnreadableSegments)
 {
   auto demuxer = WithTracks();
-  demuxer->OnMediaSegment(VIDEO, {}, {1, 2, 3, 4, 5, 6, 7, 8, 9});
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, {1, 2, 3, 4, 5, 6, 7, 8, 9});
   EXPECT_TRUE(demuxer->Failed());
   EXPECT_EQ(demuxer->Error().kind, ErrorKind::UNREADABLE_SEGMENT);
   EXPECT_EQ(demuxer->Error().detail, "segment 0 of itag 137");
-}
-
-TEST(DemuxDemuxer, IgnoresOtherFormats)
-{
-  auto demuxer = WithTracks();
-  demuxer->OnMediaSegment({251, 0, ""}, {}, {1, 2, 3});
-  EXPECT_FALSE(demuxer->Failed());
 }

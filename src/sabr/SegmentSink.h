@@ -14,6 +14,13 @@
 namespace sabr
 {
 
+/*! \brief Which stream a segment belongs to. Formats change within a stream (quality, audio track). */
+enum class SegmentKind
+{
+  AUDIO,
+  VIDEO,
+};
+
 /*! \brief Receives the whole segments a Session assembles from a reply's MEDIA parts. */
 class SegmentSink
 {
@@ -21,10 +28,13 @@ public:
   virtual ~SegmentSink() = default;
 
   /*! \brief A format's init segment, delivered once per format. */
-  virtual void OnInitSegment(const FormatId& format, const std::vector<uint8_t>& data) = 0;
+  virtual void OnInitSegment(SegmentKind kind,
+                             const FormatId& format,
+                             const std::vector<uint8_t>& data) = 0;
 
   /*! \brief A media segment not delivered before, in the order the server sent it. */
-  virtual void OnMediaSegment(const FormatId& format,
+  virtual void OnMediaSegment(SegmentKind kind,
+                              const FormatId& format,
                               const MediaHeader& header,
                               const std::vector<uint8_t>& data) = 0;
 };

@@ -37,10 +37,11 @@ enum class ReadResult
 class Demuxer : public SegmentSink
 {
 public:
-  Demuxer(const FormatId& audio, const FormatId& video);
-
-  void OnInitSegment(const FormatId& format, const std::vector<uint8_t>& data) override;
-  void OnMediaSegment(const FormatId& format,
+  void OnInitSegment(SegmentKind kind,
+                     const FormatId& format,
+                     const std::vector<uint8_t>& data) override;
+  void OnMediaSegment(SegmentKind kind,
+                      const FormatId& format,
                       const MediaHeader& header,
                       const std::vector<uint8_t>& data) override;
 
@@ -68,12 +69,10 @@ public:
   sabr::Error Error() const;
 
 private:
-  TrackBuffer* BufferFor(const FormatId& format);
+  TrackBuffer& BufferFor(SegmentKind kind);
   bool TakeNext(Packet& packet);
   void Fail(const std::string& segment);
 
-  FormatId m_audioFormat;
-  FormatId m_videoFormat;
   TrackBuffer m_audio{STREAM_AUDIO};
   TrackBuffer m_video{STREAM_VIDEO};
   bool m_ended = false;
