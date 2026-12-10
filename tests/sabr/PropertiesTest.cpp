@@ -119,3 +119,54 @@ TEST(SabrFormatIdText, ParsesEachForm)
   EXPECT_FALSE(ParseFormatId("251:", format));
   EXPECT_FALSE(ParseFormatId("251:4x", format));
 }
+
+TEST(SabrVideoCandidates, ParsesEachEntry)
+{
+  std::vector<VideoCandidate> candidates;
+  ASSERT_TRUE(
+      ParseVideoCandidates("136:11|1500000|1280|720,137:22:xt|4000000|1920|1080", candidates));
+  ASSERT_EQ(candidates.size(), 2u);
+  EXPECT_EQ(candidates[0].format.itag, 136);
+  EXPECT_EQ(candidates[0].bitrate, 1500000u);
+  EXPECT_EQ(candidates[0].width, 1280u);
+  EXPECT_EQ(candidates[0].height, 720u);
+  EXPECT_EQ(candidates[1].format.xtags, "xt");
+  EXPECT_EQ(candidates[1].height, 1080u);
+}
+
+TEST(SabrVideoCandidates, RejectsMalformedEntries)
+{
+  std::vector<VideoCandidate> candidates;
+  EXPECT_FALSE(ParseVideoCandidates("", candidates));
+  EXPECT_FALSE(ParseVideoCandidates("136:11|1500000|1280", candidates));
+  EXPECT_FALSE(ParseVideoCandidates("136:11|fast|1280|720", candidates));
+  EXPECT_FALSE(ParseVideoCandidates("136:11|1|2|3,", candidates));
+}
+
+TEST(SabrProperties, ReadsVideoCandidates)
+{
+  Properties properties = Complete();
+  properties["inputstream.sabr.video_formats"] =
+      "136:5|1500000|1280|720,137:1700000000000001:CgcSBWVuLVVT|4000000|1920|1080";
+  PlaybackProperties out;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, properties, out, error)) << Describe(error);
+  ASSERT_EQ(out.videoCandidates.size(), 2u);
+  EXPECT_EQ(out.videoCandidates[0].height, 720u);
+}
+
+TEST(SabrProperties, HasNoCandidatesWithoutTheProperty)
+{
+  PlaybackProperties out;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, Complete(), out, error)) << Describe(error);
+  EXPECT_TRUE(out.videoCandidates.empty());
+}
+
+TEST(SabrProperties, RequiresTheStartingFormatAmongTheCandidates)
+{
+  Properties properties = Complete();
+  properties["inputstream.sabr.video_formats"] = "136:5|1500000|1280|720";
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED,
+              "inputstream.sabr.video_formats");
+}
