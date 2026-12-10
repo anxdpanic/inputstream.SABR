@@ -60,7 +60,8 @@ enum class FetchResult
  * Each Fetch() sends one VideoPlaybackAbrRequest reporting what the player holds, reads the UMP reply
  * as it arrives, and hands every complete new segment to the sink. Between requests it keeps what the
  * server asked for: the playback cookie, SABR contexts, a redirected address, the backoff before the
- * next request, and how far ahead to buffer.
+ * next request, and how far ahead to buffer. A segment a reply was cut off in is kept, offered in the
+ * next request (partial_segments), and continued if the server resumes it from where it stopped.
  *
  * Fetch(), Seek() and the getters belong to one thread; SetPlayerTime() may be called from another.
  */
@@ -151,6 +152,9 @@ private:
 
   AbrRequest BuildRequest() const;
   std::vector<BufferedRange> BufferedRanges() const;
+  std::vector<PartialSegment> PartialSegments() const;
+  void KeepPartialSegments();
+  PendingSegment ResumeOrStart(const MediaHeader& header);
   int64_t RequestTimeMs() const;
   int64_t VideoHeldEndMs() const;
   bool VideoHeld() const;
@@ -199,6 +203,8 @@ private:
   std::atomic<int64_t> m_playerTimeMs{0};
   std::atomic<bool> m_aborted{false};
   std::map<uint32_t, PendingSegment> m_pending;
+  /*! Media segments the last reply was cut off in, with what arrived of them. */
+  std::vector<PendingSegment> m_partials;
   sabr::Error m_error;
 };
 

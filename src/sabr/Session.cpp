@@ -89,6 +89,7 @@ void Session::Seek(int64_t timeMs)
   m_audio.ClearBuffered();
   m_video.ClearBuffered();
   m_retiringVideo.reset();
+  m_partials.clear();
   m_playerTimeMs = timeMs;
   m_aborted = false;
 }
@@ -154,6 +155,7 @@ AbrRequest Session::BuildRequest() const
   request.ustreamerConfig = m_config.ustreamerConfig;
   request.initializedFormats = InitializedFormats();
   request.bufferedRanges = BufferedRanges();
+  request.partialSegments = PartialSegments();
   request.audioFormats = {m_config.audioFormat};
   request.videoFormats = {m_config.videoFormat};
   request.client = m_config.client;
@@ -175,6 +177,58 @@ std::vector<BufferedRange> Session::BufferedRanges() const
   if (m_retiringVideo)
     ranges.push_back(m_retiringVideo->Buffered());
   return ranges;
+}
+
+std::vector<PartialSegment> Session::PartialSegments() const
+{
+  std::vector<PartialSegment> segments;
+  for (const PendingSegment& partial : m_partials)
+  {
+    PartialSegment segment;
+    segment.formatId =
+        partial.header.formatId.itag
+            ? partial.header.formatId
+            : FormatId{partial.header.itag, partial.header.lastModified, partial.header.xtags};
+    segment.sequenceNumber = partial.header.sequenceNumber;
+    segment.timeRange = partial.header.timeRange;
+    segment.offset = static_cast<int64_t>(partial.data.size());
+    segments.push_back(segment);
+  }
+  return segments;
+}
+
+/*! Keeps the media segments a cut-off reply left part-way, for the next request to resume. */
+void Session::KeepPartialSegments()
+{
+  m_partials.clear();
+  for (auto& [headerId, pending] : m_pending)
+  {
+    if (!pending.header.isInitSegment && !pending.data.empty())
+      m_partials.push_back(std::move(pending));
+  }
+}
+
+/*!
+ * A media header's segment: the kept part of it when the server resumes it from exactly where that part
+ * ends, a fresh one otherwise (and a kept part it starts over is dropped).
+ */
+Session::PendingSegment Session::ResumeOrStart(const MediaHeader& header)
+{
+  for (auto partial = m_partials.begin(); partial != m_partials.end(); ++partial)
+  {
+    if (partial->header.itag != header.itag ||
+        partial->header.sequenceNumber != header.sequenceNumber)
+      continue;
+    PendingSegment resumed = std::move(*partial);
+    m_partials.erase(partial);
+    if (header.offsetFromStartOfSegment == static_cast<int64_t>(resumed.data.size()))
+    {
+      resumed.header.headerId = header.headerId;
+      return resumed;
+    }
+    break;
+  }
+  return PendingSegment{header, {}};
 }
 
 std::vector<FormatId> Session::InitializedFormats() const
@@ -215,9 +269,12 @@ FetchResult Session::ReadReply(net::ResponseStream& reply, SegmentSink& sink)
     return FetchResult::ABORTED;
   if (read < 0 || parser.Pending() > 0)
   {
+    KeepPartialSegments();
     Fail(ErrorKind::REPLY_CUT_SHORT);
     return FetchResult::RETRY;
   }
+  // A kept part this reply didn't resume or start over is fetched whole from now on.
+  m_partials.clear();
   return FetchResult::OK;
 }
 
@@ -261,7 +318,7 @@ bool Session::OnMediaHeader(const std::vector<uint8_t>& payload)
     return Fail(ErrorKind::MALFORMED_REPLY, "media header");
   if (header.compression != 0)
     return Fail(ErrorKind::COMPRESSED_SEGMENTS);
-  m_pending[header.headerId] = PendingSegment{header, {}};
+  m_pending[header.headerId] = ResumeOrStart(header);
   return true;
 }
 

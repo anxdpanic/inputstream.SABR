@@ -531,3 +531,97 @@ TEST(SabrSession, SendsNothingOnceAbortedUntilASeek)
   session.Fetch(sink);
   EXPECT_EQ(transport.posts, 1);
 }
+
+namespace
+{
+/*! A reply cut off part-way through video segment 1: metadata, init segments, and 3 of its 6 bytes. */
+Bytes CutReply()
+{
+  Bytes reply;
+  AddMetadata(reply, AUDIO_ITAG, 10000, 2);
+  AddMetadata(reply, VIDEO_ITAG, 10000, 2);
+  AddSegment(reply, 0, AUDIO_ITAG, 0, {'a', 'i'});
+  AddSegment(reply, 1, VIDEO_ITAG, 0, {'v', 'i'});
+  Writer header;
+  header.Varint(1, 2);
+  header.Varint(3, VIDEO_ITAG);
+  header.Varint(9, 1);
+  header.Varint(12, 5000);
+  AddPart(reply, ump::PART_MEDIA_HEADER, header.Data());
+  AddPart(reply, ump::PART_MEDIA, {2, 'v', '1', '-'});
+  // The next part's header promises more than arrives.
+  reply.insert(reply.end(), {ump::PART_MEDIA, 9, 2});
+  return reply;
+}
+
+/*! A reply resuming video segment 1 at `offset` with `rest`. */
+Bytes ResumingReply(uint64_t offset, const Bytes& rest)
+{
+  Bytes reply;
+  Writer header;
+  header.Varint(1, 0);
+  header.Varint(3, VIDEO_ITAG);
+  header.Varint(9, 1);
+  header.Varint(12, 5000);
+  header.Varint(17, offset);
+  AddPart(reply, ump::PART_MEDIA_HEADER, header.Data());
+  Bytes media{0};
+  media.insert(media.end(), rest.begin(), rest.end());
+  AddPart(reply, ump::PART_MEDIA, media);
+  AddPart(reply, ump::PART_MEDIA_END, {0});
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, OffersTheSegmentAReplyWasCutOffIn)
+{
+  FakeTransport transport;
+  transport.replies = {CutReply(), Bytes{}};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::RETRY);
+  session.Fetch(sink);
+  const auto fields = Fields(transport.bodies[1]);
+  ASSERT_EQ(fields.count(6), 1u);
+  const Bytes partial = fields.find(6)->second.Bytes();
+  EXPECT_EQ(Fields(partial).find(3)->second.value, 1u);
+  EXPECT_EQ(Fields(partial).find(5)->second.value, 3u);
+}
+
+TEST(SabrSession, ResumesACutOffSegment)
+{
+  FakeTransport transport;
+  transport.replies = {CutReply(), ResumingReply(3, {'x', 'y', 'z'})};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::RETRY);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  ASSERT_EQ(sink.segments.size(), 3u);
+  EXPECT_EQ(sink.segments[2].sequenceNumber, 1);
+  EXPECT_EQ(sink.segments[2].data, (Bytes{'v', '1', '-', 'x', 'y', 'z'}));
+}
+
+TEST(SabrSession, StartsOverWhenTheServerResendsTheWholeSegment)
+{
+  FakeTransport transport;
+  transport.replies = {CutReply(), ResumingReply(0, {'V', '1', '-', 'x', 'y', 'z'})};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::RETRY);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  ASSERT_EQ(sink.segments.size(), 3u);
+  EXPECT_EQ(sink.segments[2].data, (Bytes{'V', '1', '-', 'x', 'y', 'z'}));
+}
+
+TEST(SabrSession, OffersACutOffSegmentOnlyOnce)
+{
+  FakeTransport transport;
+  transport.replies = {CutReply(), SecondReply(), Bytes{}};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::RETRY);
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.Fetch(sink);
+  EXPECT_EQ(Fields(transport.bodies[1]).count(6), 1u);
+  EXPECT_EQ(Fields(transport.bodies[2]).count(6), 0u);
+}
