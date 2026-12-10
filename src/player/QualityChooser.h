@@ -43,6 +43,20 @@ size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
                    size_t current,
                    const QualityInputs& inputs);
 
+/*!
+ * \brief Picks the audio format to play next among one track's formats, as an index into `formats`.
+ *
+ * The pick is the highest bitrate within 20 % of the bandwidth estimate (what video leaves), or when none
+ * fits, the lowest. Formats without a bitrate aren't chosen, and when the playing one has none it stays.
+ * Switching down happens at once, up only with at least UP_SWITCH_BUFFER_MS held; without an estimate
+ * the current format stays.
+ *
+ * \param current The index of the format playing now.
+ */
+size_t ChooseAudio(const std::vector<AudioTrack>& formats,
+                   size_t current,
+                   const QualityInputs& inputs);
+
 constexpr int64_t UP_SWITCH_BUFFER_MS = 10000;
 
 } // namespace sabr::player

@@ -109,3 +109,50 @@ TEST(PlayerQualityChooser, MovesAtOnceToAsTallACheaperFormat)
 {
   EXPECT_EQ(ChooseVideo(MIXED, 2, Inputs(5, 0, 0)), 3u);
 }
+
+namespace
+{
+// Opus at 160 and 70 kbit/s, AAC at 128 and 48.
+std::vector<AudioTrack> AudioFormats()
+{
+  std::vector<AudioTrack> formats(4);
+  formats[0].format = {251, 1, ""};
+  formats[0].bitrate = 160000;
+  formats[1].format = {250, 1, ""};
+  formats[1].bitrate = 70000;
+  formats[2].format = {140, 1, ""};
+  formats[2].bitrate = 128000;
+  formats[3].format = {139, 1, ""};
+  formats[3].bitrate = 48000;
+  return formats;
+}
+} // namespace
+
+TEST(PlayerAudioChooser, PicksTheBestWithinItsShare)
+{
+  // 20 % of 1 Mbit/s is 200 kbit/s; of 0.5, 100; of 0.3, 60.
+  EXPECT_EQ(ChooseAudio(AudioFormats(), 3, Inputs(1, 0, 30000)), 0u);
+  EXPECT_EQ(ChooseAudio(AudioFormats(), 3, Inputs(0.5, 0, 30000)), 1u);
+  EXPECT_EQ(ChooseAudio(AudioFormats(), 0, Inputs(0.3, 0, 0)), 3u);
+}
+
+TEST(PlayerAudioChooser, FallsBackToTheLowest)
+{
+  EXPECT_EQ(ChooseAudio(AudioFormats(), 0, Inputs(0.1, 0, 0)), 3u);
+}
+
+TEST(PlayerAudioChooser, SwitchesUpOnlyWithEnoughBuffered)
+{
+  EXPECT_EQ(ChooseAudio(AudioFormats(), 3, Inputs(1, 0, UP_SWITCH_BUFFER_MS - 1)), 3u);
+}
+
+TEST(PlayerAudioChooser, StaysWithoutAnEstimateOrBitrates)
+{
+  EXPECT_EQ(ChooseAudio(AudioFormats(), 0, Inputs(0, 0, 0)), 0u);
+  std::vector<AudioTrack> unknown = AudioFormats();
+  unknown[0].bitrate = 0;
+  EXPECT_EQ(ChooseAudio(unknown, 0, Inputs(0.1, 0, 0)), 0u);
+  unknown[0].bitrate = 160000;
+  unknown[3].bitrate = 0;
+  EXPECT_EQ(ChooseAudio(unknown, 0, Inputs(0.1, 0, 0)), 1u);
+}

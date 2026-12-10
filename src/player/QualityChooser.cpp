@@ -12,8 +12,9 @@ namespace sabr::player
 namespace
 {
 
-// The share of the estimated bandwidth video may use, leaving room for audio and variation.
+// The shares of the estimated bandwidth video and audio may use.
 constexpr double VIDEO_SHARE = 0.8;
+constexpr double AUDIO_SHARE = 0.2;
 constexpr uint64_t BITS_PER_BYTE = 8;
 constexpr size_t NONE = static_cast<size_t>(-1);
 
@@ -74,7 +75,38 @@ size_t Target(const std::vector<VideoCandidate>& candidates, const QualityInputs
   return best != NONE ? best : Smallest(candidates, inputs.maxHeight);
 }
 
+/*! The highest-bitrate audio format within the budget, or the lowest; formats without one left out. */
+size_t AudioTarget(const std::vector<AudioTrack>& formats, double budget)
+{
+  size_t best = NONE;
+  size_t lowest = NONE;
+  for (size_t i = 0; i < formats.size(); ++i)
+  {
+    const uint32_t bitrate = formats[i].bitrate;
+    if (bitrate == 0)
+      continue;
+    if (lowest == NONE || bitrate < formats[lowest].bitrate)
+      lowest = i;
+    if (bitrate <= budget && (best == NONE || bitrate > formats[best].bitrate))
+      best = i;
+  }
+  return best != NONE ? best : lowest;
+}
+
 } // namespace
+
+size_t ChooseAudio(const std::vector<AudioTrack>& formats,
+                   size_t current,
+                   const QualityInputs& inputs)
+{
+  if (current >= formats.size() || formats[current].bitrate == 0 || inputs.bytesPerSecond == 0)
+    return current;
+  const size_t target = AudioTarget(formats, Budget(inputs, AUDIO_SHARE));
+  const bool up = formats[target].bitrate > formats[current].bitrate;
+  if (up && inputs.bufferedAheadMs < UP_SWITCH_BUFFER_MS)
+    return current;
+  return target;
+}
 
 size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
                    size_t current,
