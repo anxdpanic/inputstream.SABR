@@ -15,6 +15,7 @@ set(CORE_SOURCES
   src/mp4/InitSegment.cpp
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
+  src/sabr/FormatState.cpp
   src/sabr/Messages.cpp
   src/sabr/Request.cpp
   src/ump/PartParser.cpp
@@ -27,6 +28,7 @@ set(CORE_HEADERS
   src/protobuf/Reader.h
   src/protobuf/WireType.h
   src/protobuf/Writer.h
+  src/sabr/FormatState.h
   src/sabr/Messages.h
   src/sabr/Request.h
   src/ump/PartParser.h
