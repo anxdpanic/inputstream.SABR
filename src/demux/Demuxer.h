@@ -23,6 +23,7 @@ namespace sabr::demux
 enum class ReadResult
 {
   PACKET,
+  STREAM_CHANGE,
   WAITING,
   ENDED,
 };
@@ -53,8 +54,10 @@ public:
 
   /*!
    * \brief Takes the next packet in decode order, waiting up to `timeout` for one.
-   * \return PACKET with `packet` set; WAITING when none arrived in time; ENDED when everything was
-   *         delivered and taken.
+   * \return PACKET with `packet` set; STREAM_CHANGE, without taking a packet, when the next one starts a
+   *         new generation of its stream (its format changed: Track() now describes the new one, and the
+   *         packet follows on the next call); WAITING when none arrived in time; ENDED when everything
+   *         was delivered and taken.
    */
   ReadResult WaitForPacket(Packet& packet, std::chrono::milliseconds timeout);
 
@@ -70,12 +73,17 @@ public:
 
 private:
   TrackBuffer& BufferFor(SegmentKind kind);
-  bool TakeNext(Packet& packet);
+  ReadResult TakeNext(Packet& packet);
+  TrackBuffer* NextBuffer();
+  int64_t& AnnouncedGeneration(const TrackBuffer& buffer);
   void Fail(const std::string& segment);
 
   TrackBuffer m_audio{STREAM_AUDIO};
   TrackBuffer m_video{STREAM_VIDEO};
   bool m_ended = false;
+  /*! The generation each stream's packets were last handed out in; -1 before the first. */
+  int64_t m_audioGeneration = -1;
+  int64_t m_videoGeneration = -1;
   sabr::Error m_error;
   mutable std::mutex m_mutex;
   std::condition_variable m_arrived;

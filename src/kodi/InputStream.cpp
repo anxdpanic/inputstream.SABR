@@ -98,6 +98,8 @@ DEMUX_PACKET* CInputStream::DemuxRead()
   {
     case demux::ReadResult::PACKET:
       return ToDemuxPacket(packet);
+    case demux::ReadResult::STREAM_CHANGE:
+      return StreamChangePacket();
     case demux::ReadResult::WAITING:
       return AllocateDemuxPacket(0);
     case demux::ReadResult::ENDED:
@@ -158,6 +160,16 @@ bool CInputStream::CheckCodecs()
     }
   }
   return true;
+}
+
+/*! A packet telling Kodi a stream's description changed, so it asks GetStream() again. */
+DEMUX_PACKET* CInputStream::StreamChangePacket()
+{
+  DEMUX_PACKET* packet = AllocateDemuxPacket(0);
+  if (packet)
+    packet->iStreamId = DEMUX_SPECIALID_STREAMCHANGE;
+  kodi::Log(ADDON_LOG_INFO, "%sa stream's format changed", LOG_PREFIX);
+  return packet;
 }
 
 DEMUX_PACKET* CInputStream::ToDemuxPacket(const demux::Packet& packet)

@@ -64,6 +64,34 @@ TEST(DemuxDemuxer, InterleavesByDecodeTime)
   EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::ENDED);
 }
 
+TEST(DemuxDemuxer, AnnouncesAFormatChangeBeforeItsFirstPacket)
+{
+  auto demuxer = WithTracks();
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 48000, 4, 0));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(0, 90000, 1, 0));
+  // The video format changes for the second second.
+  demuxer->OnInitSegment(SegmentKind::VIDEO, {136, 1, ""}, InitSegmentFor("vide", 15360));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, {136, 1, ""}, {},
+                          MediaSegmentFor(15360, 15360, 1, 7));
+  demuxer->SetEnded();
+
+  std::vector<std::string> events;
+  Packet packet;
+  for (ReadResult result; (result = demuxer->WaitForPacket(packet, 0ms)) != ReadResult::ENDED;)
+  {
+    if (result == ReadResult::STREAM_CHANGE)
+    {
+      media::TrackInfo track;
+      ASSERT_TRUE(demuxer->Track(STREAM_VIDEO, track));
+      events.push_back("change to " + std::to_string(track.timescale));
+    }
+    else
+      events.push_back(packet.stream == STREAM_VIDEO ? "video" : "audio");
+  }
+  EXPECT_EQ(events, (std::vector<std::string>{"audio", "video", "audio", "change to 15360", "video",
+                                              "audio", "audio"}));
+}
+
 TEST(DemuxDemuxer, WaitsForTheOtherStream)
 {
   auto demuxer = WithTracks();

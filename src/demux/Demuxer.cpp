@@ -50,17 +50,17 @@ bool Demuxer::Track(StreamId stream, media::TrackInfo& track) const
 ReadResult Demuxer::WaitForPacket(Packet& packet, std::chrono::milliseconds timeout)
 {
   std::unique_lock<std::mutex> lock(m_mutex);
-  bool took = false;
-  const bool ready =
-      m_arrived.wait_for(lock, timeout,
-                         [&]
-                         {
-                           took = TakeNext(packet);
-                           return took || (m_ended && m_audio.Empty() && m_video.Empty());
-                         });
+  ReadResult result = ReadResult::WAITING;
+  const bool ready = m_arrived.wait_for(lock, timeout,
+                                        [&]
+                                        {
+                                          result = TakeNext(packet);
+                                          return result != ReadResult::WAITING ||
+                                                 (m_ended && m_audio.Empty() && m_video.Empty());
+                                        });
   if (!ready)
     return ReadResult::WAITING;
-  return took ? ReadResult::PACKET : ReadResult::ENDED;
+  return result == ReadResult::WAITING ? ReadResult::ENDED : result;
 }
 
 void Demuxer::SetEnded()
@@ -95,17 +95,37 @@ TrackBuffer& Demuxer::BufferFor(SegmentKind kind)
   return kind == SegmentKind::AUDIO ? m_audio : m_video;
 }
 
-/*! The earlier of the two streams' next packets, once the other stream has one queued or has ended. */
-bool Demuxer::TakeNext(Packet& packet)
+/*! The stream with the earlier next packet, once the other stream has one queued or has ended. */
+TrackBuffer* Demuxer::NextBuffer()
 {
   const bool audioWaiting = m_audio.Empty() && !m_ended;
   const bool videoWaiting = m_video.Empty() && !m_ended;
   if (audioWaiting || videoWaiting || (m_audio.Empty() && m_video.Empty()))
-    return false;
+    return nullptr;
   const bool takeAudio =
       m_video.Empty() || (!m_audio.Empty() && m_audio.NextDtsUs() <= m_video.NextDtsUs());
-  packet = takeAudio ? m_audio.Pop() : m_video.Pop();
-  return true;
+  return takeAudio ? &m_audio : &m_video;
+}
+
+int64_t& Demuxer::AnnouncedGeneration(const TrackBuffer& buffer)
+{
+  return &buffer == &m_audio ? m_audioGeneration : m_videoGeneration;
+}
+
+/*! The next packet, or STREAM_CHANGE first when it starts a new generation of its stream. */
+ReadResult Demuxer::TakeNext(Packet& packet)
+{
+  TrackBuffer* buffer = NextBuffer();
+  if (!buffer)
+    return ReadResult::WAITING;
+  int64_t& announced = AnnouncedGeneration(*buffer);
+  const int64_t generation = buffer->NextGeneration();
+  const bool changed = announced >= 0 && announced != generation;
+  announced = generation;
+  if (changed)
+    return ReadResult::STREAM_CHANGE;
+  packet = buffer->Pop();
+  return ReadResult::PACKET;
 }
 
 void Demuxer::Fail(const std::string& segment)

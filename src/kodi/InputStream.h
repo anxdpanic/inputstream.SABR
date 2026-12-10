@@ -68,6 +68,7 @@ private:
   bool StartDownload(const kodi::addon::InputstreamProperty& props);
   bool CheckCodecs();
   DEMUX_PACKET* ToDemuxPacket(const demux::Packet& packet);
+  DEMUX_PACKET* StreamChangePacket();
   /*! \brief Logs the error in English and shows the viewer its message in their language. */
   void ReportError(const Error& error);
 
