@@ -127,7 +127,8 @@ TEST(SabrSession, ReportsTheClientState)
   session.SetClientState(1250000, 3840, 2160, 1080);
   RecordingSink sink;
   ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
-  const auto state = Fields(Fields(transport.bodies[0]).find(1)->second.Bytes());
+  const Bytes stateBytes = Fields(transport.bodies[0]).find(1)->second.Bytes();
+  const auto state = Fields(stateBytes);
   EXPECT_EQ(state.find(18)->second.value, 3840u);
   EXPECT_EQ(state.find(19)->second.value, 2160u);
   EXPECT_EQ(state.find(21)->second.value, 1080u);
@@ -164,7 +165,8 @@ TEST(SabrSession, ReportsWhatItHoldsInTheNextRequest)
   EXPECT_EQ(second.count(2), 2u);
   EXPECT_EQ(second.count(3), 2u);
   EXPECT_EQ(PlayerTime(transport.bodies[1]), 1200u);
-  const auto context = Fields(second.find(19)->second.Bytes());
+  const Bytes contextBytes = second.find(19)->second.Bytes();
+  const auto context = Fields(contextBytes);
   EXPECT_EQ(context.find(3)->second.Bytes(), (Bytes{0xC0, 0x0C}));
   EXPECT_TRUE(session.Finished());
   EXPECT_EQ(session.BufferedEndMs(), 10000);
