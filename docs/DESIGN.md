@@ -176,11 +176,28 @@ decoder and the display (on Amlogic devices, on to the video driver that signals
 YouTube's HDR formats are VP9 profile 2 in WebM (`vp9.2`) and 10-bit AV1 in MP4, both BT.2020 with PQ (HDR10)
 and both carrying a mastering display and content light levels.
 
+### Dynamic metadata
+
+What YouTube serves, from the segments of eight HDR uploads (December 2026), several of them titled HDR10+
+or Dolby Vision:
+
+- **HDR10+** reaches viewers only in VP9.2 WebM: each frame is a BlockGroup with a BlockAdditional of
+  BlockAddID 4 (ITU-T T.35), declared by a BlockAdditionMapping of type 4 in the track. The AV1 formats of
+  the same videos carry no metadata OBUs.
+- **Dolby Vision** isn't served: no format names a Dolby Vision codec, and no init segment carries its
+  configuration.
+
+The add-on reads those BlockGroups' frames and leaves the BlockAdditions, so an HDR10+ video plays as HDR10
+with its static metadata. Kodi 21 has no use for the dynamic metadata of VP9: its FFmpeg decoder path takes
+only static metadata from frames, its Android MediaCodec path handles HDR10+ only inside HEVC, and the
+Amlogic decoder ignores packet side data. An add-on also can't attach side data to a packet safely, since
+Kodi frees it with FFmpeg's allocator.
+
 ## Limits of this version
 
 - Codecs: H.264, AV1 and VP9 video; AAC, E-AC-3 and Opus audio. WebM blocks with lacing are refused (YouTube
-  doesn't lace). HDR10 is described to Kodi; HLG would pass through the same way but is untested, and Dolby
-  Vision and HDR10+ dynamic metadata aren't handled.
+  doesn't lace). HDR10 is described to Kodi; HLG would pass through the same way but is untested. HDR10+
+  plays as HDR10, its dynamic metadata left out (see Dynamic metadata); YouTube serves no Dolby Vision.
 - VOD only: live streams' SABR (live metadata, sequence-based requests) isn't handled.
 - Quality adapts among the formats the caller passes, whatever their codecs; the caller decides which the
   device decodes well. A switch down still plays out what is already queued.
