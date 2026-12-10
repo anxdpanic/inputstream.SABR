@@ -33,6 +33,7 @@ set(CORE_SOURCES
   src/util/Base64.cpp
   src/util/Gzip.cpp
   src/util/PercentDecode.cpp
+  src/util/Query.cpp
   src/webm/Cluster.cpp
   src/webm/Colour.cpp
   src/webm/Ebml.cpp
@@ -69,6 +70,7 @@ set(CORE_HEADERS
   src/util/Base64.h
   src/util/Gzip.h
   src/util/PercentDecode.h
+  src/util/Query.h
   src/webm/Cluster.h
   src/webm/Colour.h
   src/webm/Ebml.h

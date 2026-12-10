@@ -26,6 +26,7 @@ set(TEST_SOURCES
   util/Base64Test.cpp
   util/GzipTest.cpp
   util/PercentDecodeTest.cpp
+  util/QueryTest.cpp
   webm/ClusterTest.cpp
   webm/ColourTest.cpp
   webm/EbmlTest.cpp
