@@ -49,6 +49,8 @@ struct PlaybackProperties
   uint64_t maxBandwidth = 0;
   /*! The audio tracks to offer; empty when the caller passed only one audio format. */
   std::vector<AudioTrack> audioTracks;
+  /*! The caller's address to GET for a reload; empty when it gave none. */
+  std::string reloadUrl;
 };
 
 /*!
@@ -63,6 +65,7 @@ struct PlaybackProperties
  * | `client_name`, `client_version` | the InnerTube client the address was issued to (required) |
  * | `max_bandwidth` | the most bandwidth the quality choice may use, bits per second (optional) |
  * | `po_token` | a PO token, base64 (optional) |
+ * | `reload_url` | an http(s) address to GET for a fresh SABR address and config (optional; see Reload.h) |
  * | `user_agent` | the User-Agent to send (optional) |
  *
  * \param url The SABR address (the ListItem's path).

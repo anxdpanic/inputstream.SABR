@@ -33,6 +33,7 @@ and pass these properties:
 | `inputstream.sabr.audio_tracks` | no | one format per audio track, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name`: YouTube's `audioTrack.id`, its language, flags any of `d` (default), `o` (original), `u` (dubbed), and the display name percent-encoded; including `audio_format` (the track playback starts with); one codec |
 | `inputstream.sabr.max_bandwidth` | no | the most bandwidth the quality choice may use, bits per second, to limit data use |
 | `inputstream.sabr.po_token` | no | a PO token, base64 |
+| `inputstream.sabr.reload_url` | no | an `http://` or `https://` address the add-on GETs for a fresh player response; see [Reloads](#reloads) |
 | `inputstream.sabr.user_agent` | no | the User-Agent to send; use the client's own |
 
 ```python
@@ -55,6 +56,22 @@ Captions aren't carried over SABR: pass YouTube's caption tracks as subtitle fil
 `ListItem.setSubtitles`, which Kodi plays alongside any InputStream. Ask for WebVTT by setting `fmt=vtt` in a
 caption track's `baseUrl` (replacing the `fmt` it names), and name each file `<anything>.<language>.vtt` so
 Kodi shows its language.
+
+### Reloads
+
+A stream address expires a few hours after its player response, and YouTube can ask for a fresh player
+response at any time. Without `reload_url` either one ends playback. With it, the add-on GETs that address,
+adding `reason=expired` (the address expires within a minute, or requests to it keep failing) or
+`reason=requested` (the server asked), and `token=` with the server's reload token when it sent one, to pass
+as the player request's `playbackContext.reloadPlaybackContext.reloadPlaybackParams.token`. Answer with
+`200 OK` and a form-encoded body from a fresh player response of the same client:
+
+```
+url=<serverAbrStreamingUrl, percent-encoded>&ustreamer_config=<videoPlaybackUstreamerConfig>[&po_token=<base64>]
+```
+
+Playback goes on from where it is. A plugin can serve this from a small HTTP server on `127.0.0.1` for the
+length of the playback, as [tools/play.py](tools/play.py) does.
 
 The formats can be fragmented MP4 (`video/mp4` with `avc1` or `av01`, `audio/mp4` with `mp4a` or `ec-3`) or
 WebM (`video/webm` with `vp9`, `audio/webm` with `opus`), each stream in either. The stream address is tied

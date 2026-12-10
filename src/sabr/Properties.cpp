@@ -92,6 +92,20 @@ bool ReadMaxBandwidth(const std::map<std::string, std::string>& properties,
   return PropertyError(ErrorKind::PROPERTY_MALFORMED, "max_bandwidth", error);
 }
 
+/*! The optional reload address, which must be http or https. */
+bool ReadReloadUrl(const std::map<std::string, std::string>& properties,
+                   std::string& reloadUrl,
+                   Error& error)
+{
+  const std::string* found = Find(properties, "reload_url");
+  if (!found)
+    return true;
+  if (found->rfind("http://", 0) != 0 && found->rfind("https://", 0) != 0)
+    return PropertyError(ErrorKind::PROPERTY_MALFORMED, "reload_url", error);
+  reloadUrl = *found;
+  return true;
+}
+
 bool HasTrack(const std::vector<AudioTrack>& tracks, const FormatId& format)
 {
   return std::any_of(tracks.begin(), tracks.end(),
@@ -252,7 +266,8 @@ bool ReadProperties(const std::string& url,
       !ReadOptionalBase64(properties, "po_token", out.session.poToken, error) ||
       !ReadVideoCandidates(properties, out.session.videoFormat, out.videoCandidates, error) ||
       !ReadAudioTracks(properties, out.session.audioFormat, out.audioTracks, error) ||
-      !ReadMaxBandwidth(properties, out.maxBandwidth, error))
+      !ReadMaxBandwidth(properties, out.maxBandwidth, error) ||
+      !ReadReloadUrl(properties, out.reloadUrl, error))
     return false;
   if (const std::string* agent = Find(properties, "user_agent"))
     out.userAgent = *agent;

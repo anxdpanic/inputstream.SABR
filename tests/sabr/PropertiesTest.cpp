@@ -231,3 +231,17 @@ TEST(SabrProperties, ReadsTheBandwidthCap)
   ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED,
               "inputstream.sabr.max_bandwidth");
 }
+
+TEST(SabrProperties, ReadsTheReloadAddress)
+{
+  Properties properties = Complete();
+  properties["inputstream.sabr.reload_url"] = "http://127.0.0.1:61152/sabr/reload?video=abc";
+  PlaybackProperties out;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, properties, out, error)) << Describe(error);
+  EXPECT_EQ(out.reloadUrl, "http://127.0.0.1:61152/sabr/reload?video=abc");
+  ASSERT_TRUE(ReadProperties(URL, Complete(), out = {}, error));
+  EXPECT_TRUE(out.reloadUrl.empty());
+  properties["inputstream.sabr.reload_url"] = "plugin://plugin.video.example/reload";
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED, "inputstream.sabr.reload_url");
+}
