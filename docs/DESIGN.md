@@ -62,7 +62,8 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
    - `NEXT_REQUEST_POLICY` sets the readahead target, the backoff before the next request and the cookie.
    - `SABR_REDIRECT` moves later requests to another address; `SABR_SEEK` moves playback.
    - `SABR_CONTEXT_UPDATE` and `SABR_CONTEXT_SENDING_POLICY` update the contexts.
-   - `SABR_ERROR`, `RELOAD_PLAYER_RESPONSE` and `STREAM_PROTECTION_STATUS` 3 (attestation required) stop playback.
+   - `RELOAD_PLAYER_RESPONSE` asks for a fresh player response (see Reloads below).
+   - `SABR_ERROR` and `STREAM_PROTECTION_STATUS` 3 (attestation required) stop playback.
 4. A failed request or a reply cut short is retried (three times, with growing pauses); the rest is fatal. A
    segment a reply broke off in is kept and named in the next request (`partial_segments`, with how many bytes
    are held); YouTube's server then resumes it from that offset (the media header's
@@ -70,6 +71,21 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 5. A gzip-compressed segment (media header compression type 1) is inflated once all of it has arrived.
 6. When the download stops, for a seek or the end of playback, `Session::Abort()` ends the reply being read
    between two reads, so a seek doesn't wait for a long reply.
+
+## Reloads
+
+A SABR address stops working a few hours after its player response (its `expire` parameter), and the server
+can ask for a fresh player response at any time. The add-on can't make player requests, so the caller passes
+`reload_url`, and the Downloader reloads through it (`RequestReload`, a GET):
+
+- when a reply carried `RELOAD_PLAYER_RESPONSE` (`reason=requested`, with the server's token for the player
+  request),
+- a minute before the address expires (`reason=expired`), once per address,
+- when a request has failed four times in a row (`reason=expired`).
+
+`Session::ApplyReload` then goes on with the fresh address, ustreamer config and PO token from where playback
+is: what is held stays, and the SABR contexts start over, as googlevideo's client does. Two reloads without a
+request working in between, a reload that fails, or a reload request with no `reload_url` end playback.
 
 Segment times come from each media header's time range (ticks at a timescale): YouTube leaves the header's
 millisecond fields out.
