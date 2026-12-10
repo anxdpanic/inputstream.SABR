@@ -3,6 +3,7 @@ include(GoogleTest)
 
 # One test program for the whole core library; each source file covers one module.
 set(TEST_SOURCES
+  protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
 )
 
