@@ -36,6 +36,13 @@ struct DownloaderTiming
 using QualityListener = std::function<void(const VideoCandidate& format, uint64_t bytesPerSecond)>;
 
 /*!
+ * \brief Fetches a fresh player response's address and config for a reload; false when it can't.
+ *        `token` is the server's reload token, empty when it sent none.
+ */
+using Reloader =
+    std::function<bool(ReloadReason reason, const std::string& token, ReloadInfo& info)>;
+
+/*!
  * \brief Runs a Session on its own thread, keeping the Demuxer fed ahead of playback.
  *
  * It requests while what is held reaches less than the server's readahead target past the player time,
@@ -45,6 +52,10 @@ using QualityListener = std::function<void(const VideoCandidate& format, uint64_
  *
  * Given several video formats, it also adapts the quality: after each reply it updates its bandwidth
  * estimate, reports it with the display size to the server, and switches format when ChooseVideo says so.
+ *
+ * Given a Reloader, it reloads when the server asks to, a minute before the address expires, and when
+ * requests keep failing; playback goes on from where it is. Without one, a server's reload request ends
+ * playback.
  */
 class Downloader
 {
@@ -70,6 +81,9 @@ public:
    */
   void SelectAudioTrack(const AudioTrack& track);
 
+  /*! \brief How to reload, before Start(). */
+  void SetReloader(Reloader reloader) { m_reloader = std::move(reloader); }
+
   /*! \brief Caps the bandwidth the quality choice may use, bits per second; 0 for no limit. */
   void SetMaxBandwidth(uint64_t bitsPerSecond) { m_maxBandwidth = bitsPerSecond; }
 
@@ -92,6 +106,8 @@ private:
   void Run();
   bool NeedsMore() const;
   bool HandleResult(FetchResult result);
+  bool AddressExpiring() const;
+  bool Reload(ReloadReason reason, const sabr::Error& onFailure);
   void AdaptQuality();
   void ChooseQuality();
   void ReportClientState();
@@ -108,6 +124,11 @@ private:
   std::atomic<int64_t> m_playerTimeMs{0};
   std::atomic<int64_t> m_durationMs{0};
   int m_retries = 0;
+  Reloader m_reloader;
+  /*! Reloads since the last request that worked; a few in a row means reloading doesn't help. */
+  int m_reloadsWithoutProgress = 0;
+  /*! The expiry the last reload was for, so an address that came back unchanged isn't reloaded again. */
+  int64_t m_reloadedExpiry = 0;
   std::vector<VideoCandidate> m_candidates;
   size_t m_currentCandidate = 0;
   QualityListener m_onQuality;

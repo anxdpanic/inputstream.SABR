@@ -243,3 +243,121 @@ TEST(PlayerDownloader, SwitchesDownUnderABandwidthCap)
   const Bytes state = Fields(rig.transport.bodies[1]).find(1)->second.Bytes();
   EXPECT_LE(Fields(state).find(23)->second.value, 125000u);
 }
+
+namespace
+{
+/*! Records each reload asked for and answers with a fresh address, or fails. */
+struct ReloadRecorder
+{
+  std::vector<ReloadReason> reasons;
+  std::vector<std::string> tokens;
+  bool succeed = true;
+
+  Reloader Get()
+  {
+    return [this](ReloadReason reason, const std::string& token, ReloadInfo& info)
+    {
+      reasons.push_back(reason);
+      tokens.push_back(token);
+      info.url = "https://fresh.googlevideo.com/videoplayback?id=2";
+      info.ustreamerConfig = {9};
+      return succeed;
+    };
+  }
+};
+
+Bytes WithReloadRequest(Bytes reply)
+{
+  Writer params;
+  params.String(1, "tok");
+  Writer context;
+  context.Message(1, params);
+  AddPart(reply, ump::PART_RELOAD_PLAYER_RESPONSE, context.Data());
+  return reply;
+}
+
+bool FromFreshAddress(const std::string& url)
+{
+  return url.rfind("https://fresh.googlevideo.com/", 0) == 0;
+}
+} // namespace
+
+TEST(PlayerDownloader, ReloadsWhenTheServerAsks)
+{
+  Rig rig;
+  ReloadRecorder reloads;
+  rig.downloader.SetReloader(reloads.Get());
+  rig.transport.replies = {WithReloadRequest(FirstReply()), SecondReply()};
+  rig.downloader.Start();
+  EXPECT_EQ(Drain(rig.demuxer), 4);
+  EXPECT_FALSE(rig.downloader.Failed());
+  EXPECT_EQ(reloads.reasons, std::vector<ReloadReason>{ReloadReason::REQUESTED});
+  EXPECT_EQ(reloads.tokens, std::vector<std::string>{"tok"});
+  ASSERT_EQ(rig.transport.urls.size(), 2u);
+  EXPECT_TRUE(FromFreshAddress(rig.transport.urls[1]));
+}
+
+TEST(PlayerDownloader, StopsWhenAReloadIsAskedForWithoutAReloader)
+{
+  Rig rig;
+  rig.transport.replies = {WithReloadRequest(FirstReply()), SecondReply()};
+  rig.downloader.Start();
+  Drain(rig.demuxer);
+  EXPECT_EQ(rig.downloader.Error().kind, ErrorKind::RELOAD_REQUIRED);
+}
+
+TEST(PlayerDownloader, StopsWhenTheReloadFails)
+{
+  Rig rig;
+  ReloadRecorder reloads;
+  reloads.succeed = false;
+  rig.downloader.SetReloader(reloads.Get());
+  rig.transport.replies = {WithReloadRequest(FirstReply()), SecondReply()};
+  rig.downloader.Start();
+  Drain(rig.demuxer);
+  EXPECT_EQ(rig.downloader.Error().kind, ErrorKind::RELOAD_REQUIRED);
+  EXPECT_EQ(rig.transport.urls.size(), 1u);
+}
+
+TEST(PlayerDownloader, ReloadsBeforeTheAddressExpires)
+{
+  FakeTransport transport;
+  SessionConfig config = Config();
+  config.url = "https://example.googlevideo.com/videoplayback?expire=1000&id=1";
+  Session session(config, transport);
+  Demuxer demuxer;
+  Downloader downloader(session, demuxer, FAST);
+  ReloadRecorder reloads;
+  downloader.SetReloader(reloads.Get());
+  transport.replies = {FirstReply(), SecondReply()};
+  downloader.Start();
+  EXPECT_EQ(Drain(demuxer), 4);
+  EXPECT_EQ(reloads.reasons, std::vector<ReloadReason>{ReloadReason::EXPIRED});
+  ASSERT_FALSE(transport.urls.empty());
+  EXPECT_TRUE(FromFreshAddress(transport.urls[0]));
+}
+
+TEST(PlayerDownloader, ReloadsWhenRequestsKeepFailing)
+{
+  Rig rig;
+  ReloadRecorder reloads;
+  rig.downloader.SetReloader(reloads.Get());
+  rig.transport.replies = {Bytes{}, Bytes{}, Bytes{}, Bytes{}, FirstReply(), SecondReply()};
+  rig.downloader.Start();
+  EXPECT_EQ(Drain(rig.demuxer), 4);
+  EXPECT_FALSE(rig.downloader.Failed());
+  EXPECT_EQ(reloads.reasons, std::vector<ReloadReason>{ReloadReason::EXPIRED});
+  EXPECT_TRUE(FromFreshAddress(rig.transport.urls[4]));
+}
+
+TEST(PlayerDownloader, GivesUpWhenReloadingDoesntHelp)
+{
+  Rig rig;
+  ReloadRecorder reloads;
+  rig.downloader.SetReloader(reloads.Get());
+  rig.downloader.Start();
+  EXPECT_EQ(Drain(rig.demuxer), 0);
+  EXPECT_EQ(rig.downloader.Error().kind, ErrorKind::REQUEST_FAILED);
+  EXPECT_EQ(reloads.reasons.size(), 2u);
+  EXPECT_EQ(rig.transport.urls.size(), 12u);
+}

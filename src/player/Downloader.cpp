@@ -16,6 +16,9 @@ namespace sabr::player
 namespace
 {
 constexpr int MAX_RETRIES = 3;
+constexpr int MAX_RELOADS = 2;
+// How long before the address expires to reload, in seconds.
+constexpr int64_t EXPIRY_MARGIN = 60;
 constexpr std::chrono::milliseconds TRACK_POLL{50};
 } // namespace
 
@@ -133,6 +136,8 @@ void Downloader::Run()
       Pause(m_timing.idlePause);
       continue;
     }
+    if (AddressExpiring() && !Reload(ReloadReason::EXPIRED, {ErrorKind::RELOAD_REQUIRED, ""}))
+      return;
     const FetchResult result = m_session.Fetch(m_demuxer);
     if (!HandleResult(result))
       return;
@@ -158,15 +163,51 @@ bool Downloader::HandleResult(FetchResult result)
   if (result == FetchResult::OK)
   {
     m_retries = 0;
+    m_reloadsWithoutProgress = 0;
     return true;
   }
+  if (result == FetchResult::RELOAD)
+    return Reload(ReloadReason::REQUESTED, m_session.Error());
   if (result == FetchResult::RETRY && ++m_retries <= MAX_RETRIES)
   {
     Pause(m_timing.retryPause * m_retries);
     return true;
   }
+  if (result == FetchResult::RETRY && m_reloader)
+  {
+    // The address may have stopped working; a fresh one is worth a try.
+    m_retries = 0;
+    return Reload(ReloadReason::EXPIRED, m_session.Error());
+  }
   Finish(m_session.Error());
   return false;
+}
+
+/*! Whether the address expires within the margin, and hasn't been reloaded for that already. */
+bool Downloader::AddressExpiring() const
+{
+  const int64_t expiresAt = m_session.ExpiresAt();
+  if (!m_reloader || expiresAt == 0 || expiresAt == m_reloadedExpiry)
+    return false;
+  const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
+  return now >= expiresAt - EXPIRY_MARGIN;
+}
+
+/*! Reloads and goes on; on failure, or with no Reloader, finishes with `onFailure`. */
+bool Downloader::Reload(ReloadReason reason, const sabr::Error& onFailure)
+{
+  ReloadInfo info;
+  if (!m_reloader || ++m_reloadsWithoutProgress > MAX_RELOADS ||
+      !m_reloader(reason, m_session.ReloadToken(), info))
+  {
+    Finish(onFailure);
+    return false;
+  }
+  m_reloadedExpiry = m_session.ExpiresAt();
+  m_session.ApplyReload(info);
+  return true;
 }
 
 /*! After a reply: the estimate takes it in, the quality may change, and the server hears of both. */
