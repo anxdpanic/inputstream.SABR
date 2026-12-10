@@ -17,6 +17,7 @@ set(CORE_SOURCES
   src/mp4/Colour.cpp
   src/mp4/Fragment.cpp
   src/mp4/InitSegment.cpp
+  src/player/BandwidthEstimator.cpp
   src/player/Downloader.cpp
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
@@ -46,6 +47,7 @@ set(CORE_HEADERS
   src/mp4/Fragment.h
   src/mp4/InitSegment.h
   src/net/Transport.h
+  src/player/BandwidthEstimator.h
   src/player/Downloader.h
   src/protobuf/Reader.h
   src/protobuf/WireType.h

@@ -119,6 +119,17 @@ TEST(SabrSession, DeliversInitAndMediaSegments)
   EXPECT_FALSE(session.Finished());
 }
 
+TEST(SabrSession, MeasuresEachReply)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply()};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(session.LastReply().bytes, FirstReply().size());
+  EXPECT_GE(session.LastReply().elapsed.count(), 0);
+}
+
 TEST(SabrSession, ReportsWhatItHoldsInTheNextRequest)
 {
   FakeTransport transport;

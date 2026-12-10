@@ -35,6 +35,8 @@ FetchResult Session::Fetch(SegmentSink& sink)
 {
   m_backoffMs = 0;
   m_pending.clear();
+  m_lastReply = ReplyStats();
+  const auto start = std::chrono::steady_clock::now();
   const std::vector<uint8_t> body = EncodeAbrRequest(BuildRequest());
   std::unique_ptr<net::ResponseStream> reply = m_transport.Post(RequestUrl(), body);
   if (!reply)
@@ -42,7 +44,10 @@ FetchResult Session::Fetch(SegmentSink& sink)
     Fail(ErrorKind::REQUEST_FAILED);
     return FetchResult::RETRY;
   }
-  return ReadReply(*reply, sink);
+  const FetchResult result = ReadReply(*reply, sink);
+  m_lastReply.elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - start);
+  return result;
 }
 
 void Session::Seek(int64_t timeMs)
@@ -131,6 +136,7 @@ FetchResult Session::ReadReply(net::ResponseStream& reply, SegmentSink& sink)
   int read;
   while ((read = reply.Read(chunk.data(), chunk.size())) > 0)
   {
+    m_lastReply.bytes += static_cast<uint64_t>(read);
     parser.Feed(chunk.data(), static_cast<size_t>(read));
     while (parser.Next(part))
     {

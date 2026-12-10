@@ -16,6 +16,7 @@
 #include "ump/PartParser.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -33,6 +34,13 @@ struct SessionConfig
   FormatId videoFormat;
   ClientInfo client;
   std::vector<uint8_t> poToken;
+};
+
+/*! \brief One reply's size and the time from sending its request to its last byte. */
+struct ReplyStats
+{
+  uint64_t bytes = 0;
+  std::chrono::microseconds elapsed{0};
 };
 
 /*! \brief How one request went. */
@@ -86,6 +94,9 @@ public:
   /*! \brief How far ahead of playback to keep requesting. */
   int32_t TargetReadaheadMs() const;
 
+  /*! \brief The last Fetch()'s reply, for estimating bandwidth. */
+  const ReplyStats& LastReply() const { return m_lastReply; }
+
   /*! \brief Why playback stopped, after Fetch() returned false. */
   const sabr::Error& Error() const { return m_error; }
 
@@ -125,6 +136,7 @@ private:
   SessionConfig m_config;
   net::Transport& m_transport;
   std::string m_url;
+  ReplyStats m_lastReply;
   int m_requestNumber = 0;
   FormatState m_audio;
   FormatState m_video;
