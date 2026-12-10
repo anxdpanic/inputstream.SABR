@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <vector>
 
 namespace sabr::demux
@@ -20,19 +21,28 @@ namespace sabr::demux
  * \brief One stream's track description and the packets waiting for Kodi.
  *
  * The init segment decides the container: WebM when it starts with an EBML header, fragmented MP4
- * otherwise; the stream's media segments are read the same way. Holds no lock: the Demuxer that owns
- * it does.
+ * otherwise; the stream's media segments are read the same way.
+ *
+ * Another init segment mid-stream (the format changed: another quality or audio track) starts a new
+ * generation: the segments after it are read with it, and the track description Kodi is given changes
+ * when the first of their packets comes up. Queued packets of an earlier generation that the new one
+ * overlaps are dropped. Holds no lock: the Demuxer that owns it does.
  */
 class TrackBuffer
 {
 public:
   explicit TrackBuffer(StreamId stream) : m_stream(stream) {}
 
-  /*! \brief Takes the track description from an init segment; false when it can't be read. */
+  /*! \brief Takes the track description from an init segment, starting a new generation after the
+   *         first; false when it can't be read. */
   bool SetInitSegment(const std::vector<uint8_t>& data);
 
   bool HasTrack() const { return m_hasTrack; }
-  const media::TrackInfo& Track() const { return m_track; }
+  /*! \brief The track the next packet belongs to, or the latest one when nothing is queued. */
+  const media::TrackInfo& Track() const;
+
+  /*! \brief The next packet's generation. Only call when not Empty(). */
+  uint32_t NextGeneration() const { return m_packets.front().generation; }
 
   /*! \brief Queues a media segment's samples as packets; false when the segment can't be read. */
   bool AddMediaSegment(const std::vector<uint8_t>& data);
@@ -48,8 +58,8 @@ public:
   /*! \brief Removes and returns the next packet. Only call when not Empty(). */
   Packet Pop();
 
-  /*! \brief Drops the queued packets, after a seek. The track description stays. */
-  void Clear() { m_packets.clear(); }
+  /*! \brief Drops the queued packets, after a seek. The latest track description stays. */
+  void Clear();
 
 private:
   enum class Container
@@ -62,11 +72,17 @@ private:
   bool ParseSamples(const std::vector<uint8_t>& data, std::vector<media::Sample>& samples) const;
   int64_t ToMicroseconds(int64_t ticks) const;
   Packet MakePacket(const media::Sample& sample, const std::vector<uint8_t>& data) const;
+  void DropOverlappedPackets(int64_t fromDtsUs);
+  void ForgetUnusedTracks();
 
   StreamId m_stream;
   Container m_container = Container::MP4;
   bool m_hasTrack = false;
+  /*! The latest track, which new media segments are read with. */
   media::TrackInfo m_track;
+  uint32_t m_generation = 0;
+  /*! The tracks of the generations still queued, and the latest. */
+  std::map<uint32_t, media::TrackInfo> m_tracks;
   std::deque<Packet> m_packets;
 };
 

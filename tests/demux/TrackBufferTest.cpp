@@ -89,3 +89,46 @@ TEST(DemuxTrackBuffer, ReadsAStreamsSegmentsInItsOwnContainer)
   ASSERT_TRUE(buffer.SetInitSegment(webmtest::OpusInitSegment()));
   EXPECT_FALSE(buffer.AddMediaSegment(MediaSegmentFor(0, 1536, 1, 0)));
 }
+
+TEST(DemuxTrackBuffer, ChangesTrackAtTheNewGenerationsFirstPacket)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
+  // The format changes: a new init segment, then the new format's segment from 2 s.
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(2 * 15360, 15360, 1, 9)));
+  EXPECT_EQ(buffer.Track().timescale, 90000u);
+  EXPECT_EQ(buffer.NextGeneration(), 0u);
+  buffer.Pop();
+  buffer.Pop();
+  EXPECT_EQ(buffer.NextGeneration(), 1u);
+  EXPECT_EQ(buffer.Track().timescale, 15360u);
+  const Packet next = buffer.Pop();
+  EXPECT_EQ(next.generation, 1u);
+  EXPECT_EQ(next.dtsUs, 2000000);
+  EXPECT_EQ(next.data, (Bytes{9}));
+}
+
+TEST(DemuxTrackBuffer, DropsQueuedPacketsTheNewGenerationOverlaps)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 4, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(2 * 15360, 15360, 2, 9)));
+  std::vector<int64_t> times;
+  while (!buffer.Empty())
+    times.push_back(buffer.Pop().dtsUs);
+  EXPECT_EQ(times, (std::vector<int64_t>{0, 1000000, 2000000, 3000000}));
+}
+
+TEST(DemuxTrackBuffer, KeepsTheLatestTrackAfterClearing)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
+  buffer.Clear();
+  EXPECT_EQ(buffer.Track().timescale, 15360u);
+}

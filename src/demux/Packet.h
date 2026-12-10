@@ -27,6 +27,8 @@ struct Packet
   int64_t ptsUs = 0;
   int64_t durationUs = 0;
   bool keyframe = false;
+  /*! Which of the stream's init segments the packet follows; it changes when the format does. */
+  uint32_t generation = 0;
   std::vector<uint8_t> data;
 };
 
