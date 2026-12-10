@@ -18,31 +18,31 @@ namespace sabr::demux
 {
 
 /*!
- * \brief One stream's track description and the packets waiting for Kodi.
+ * \brief One stream's track descriptions and the packets waiting for Kodi.
  *
- * The init segment decides the container: WebM when it starts with an EBML header, fragmented MP4
- * otherwise; the stream's media segments are read the same way.
+ * Each format (itag) is read with its own init segment: WebM when it starts with an EBML header,
+ * fragmented MP4 otherwise. So a stream can switch codec and container, and a segment of the old format
+ * arriving after the new one's init segment is still read correctly.
  *
- * Another init segment mid-stream (the format changed: another quality or audio track) starts a new
- * generation: the segments after it are read with it, and the track description Kodi is given changes
- * when the first of their packets comes up.
+ * Every init segment starts a new generation: the segments of its format are queued in it, and the track
+ * description Kodi is given changes when the first of their packets comes up.
  *
  * Segments can arrive out of order and overlap, mostly around a format switch, so each is merged into the
  * queue by decode time: a segment starting at or before the last packet handed out is dropped whole (its
- * tail alone would start without a keyframe), queued packets of an earlier generation that a newer
- * segment covers are dropped, and packets already queued at the same time are skipped. Holds no lock:
- * the Demuxer that owns it does.
+ * tail alone would start without a keyframe), a segment of an older generation is dropped where a newer
+ * one is already queued, queued packets of older generations that a newer segment covers are dropped, and
+ * packets already queued at the same time are skipped. Holds no lock: the Demuxer that owns it does.
  */
 class TrackBuffer
 {
 public:
   explicit TrackBuffer(StreamId stream) : m_stream(stream) {}
 
-  /*! \brief Takes the track description from an init segment, starting a new generation after the
-   *         first; false when it can't be read. */
-  bool SetInitSegment(const std::vector<uint8_t>& data);
+  /*! \brief Takes a format's track description from its init segment, starting a new generation;
+   *         false when it can't be read. */
+  bool SetInitSegment(int32_t itag, const std::vector<uint8_t>& data);
 
-  bool HasTrack() const { return m_hasTrack; }
+  bool HasTrack() const { return !m_tracks.empty(); }
   /*! \brief The track the next packet belongs to, or the latest one when nothing is queued. */
   const media::TrackInfo& Track() const;
 
@@ -50,10 +50,11 @@ public:
   uint32_t NextGeneration() const { return m_packets.front().generation; }
 
   /*!
-   * \brief Merges a media segment's samples into the queue as packets; false when the segment can't be
-   *        read. A segment Kodi has already moved past is dropped, which isn't a failure.
+   * \brief Merges a media segment's samples into the queue as packets, read with its format's init
+   *        segment; false when the format has none or the segment can't be read. A segment Kodi has
+   *        already moved past is dropped, which isn't a failure.
    */
-  bool AddMediaSegment(const std::vector<uint8_t>& data);
+  bool AddMediaSegment(int32_t itag, const std::vector<uint8_t>& data);
 
   bool Empty() const { return m_packets.empty(); }
 
@@ -76,20 +77,34 @@ private:
     WEBM,
   };
 
-  bool ParseTrack(const std::vector<uint8_t>& data, media::TrackInfo& track) const;
-  bool ParseSamples(const std::vector<uint8_t>& data, std::vector<media::Sample>& samples) const;
-  int64_t ToMicroseconds(int64_t ticks) const;
-  Packet MakePacket(const media::Sample& sample, const std::vector<uint8_t>& data) const;
-  bool IsBehindPlayback(const std::vector<media::Sample>& samples) const;
-  void DropOverlappedPackets(int64_t fromDtsUs, int64_t toDtsUs);
+  /*! \brief A format's init segment, as its media segments are read. */
+  struct Format
+  {
+    Container container = Container::MP4;
+    media::TrackInfo track;
+    uint32_t generation = 0;
+  };
+
+  static bool ParseTrack(Container container,
+                         const std::vector<uint8_t>& data,
+                         media::TrackInfo& track);
+  static bool ParseSamples(const Format& format,
+                           const std::vector<uint8_t>& data,
+                           std::vector<media::Sample>& samples);
+  static int64_t ToMicroseconds(const media::TrackInfo& track, int64_t ticks);
+  Packet MakePacket(const Format& format,
+                    const media::Sample& sample,
+                    const std::vector<uint8_t>& data) const;
+  bool IsBehindPlayback(int64_t fromDtsUs) const;
+  bool IsOverlappedByNewer(uint32_t generation, int64_t fromDtsUs, int64_t toDtsUs) const;
+  void DropOverlappedPackets(uint32_t generation, int64_t fromDtsUs, int64_t toDtsUs);
   void Insert(Packet packet);
   void ForgetUnusedTracks();
 
   StreamId m_stream;
-  Container m_container = Container::MP4;
-  bool m_hasTrack = false;
-  /*! The latest track, which new media segments are read with. */
-  media::TrackInfo m_track;
+  /*! Each format's latest init segment, by itag. */
+  std::map<int32_t, Format> m_formats;
+  /*! The latest generation given out. */
   uint32_t m_generation = 0;
   /*! The tracks of the generations still queued, and the latest. */
   std::map<uint32_t, media::TrackInfo> m_tracks;

@@ -21,23 +21,23 @@ namespace
 constexpr int64_t MICROSECONDS = 1000000;
 } // namespace
 
-bool TrackBuffer::SetInitSegment(const std::vector<uint8_t>& data)
+bool TrackBuffer::SetInitSegment(int32_t itag, const std::vector<uint8_t>& data)
 {
-  m_container = webm::IsWebm(data.data(), data.size()) ? Container::WEBM : Container::MP4;
-  media::TrackInfo track;
-  if (!ParseTrack(data, track))
+  Format format;
+  format.container = webm::IsWebm(data.data(), data.size()) ? Container::WEBM : Container::MP4;
+  if (!ParseTrack(format.container, data, format.track))
     return false;
-  if (m_hasTrack)
+  if (HasTrack())
     ++m_generation;
-  m_track = track;
-  m_tracks[m_generation] = track;
-  m_hasTrack = true;
+  format.generation = m_generation;
+  m_tracks[m_generation] = format.track;
+  m_formats[itag] = format;
   return true;
 }
 
 const media::TrackInfo& TrackBuffer::Track() const
 {
-  return m_packets.empty() ? m_track : m_tracks.at(m_packets.front().generation);
+  return m_tracks.at(m_packets.empty() ? m_generation : m_packets.front().generation);
 }
 
 void TrackBuffer::Clear()
@@ -47,32 +47,47 @@ void TrackBuffer::Clear()
   ForgetUnusedTracks();
 }
 
-bool TrackBuffer::AddMediaSegment(const std::vector<uint8_t>& data)
+bool TrackBuffer::AddMediaSegment(int32_t itag, const std::vector<uint8_t>& data)
 {
+  const auto found = m_formats.find(itag);
   std::vector<media::Sample> samples;
-  if (!m_hasTrack || !ParseSamples(data, samples))
+  if (found == m_formats.end() || !ParseSamples(found->second, data, samples))
     return false;
-  if (samples.empty() || IsBehindPlayback(samples))
+  if (samples.empty())
     return true;
-  DropOverlappedPackets(ToMicroseconds(samples.front().dts), ToMicroseconds(samples.back().dts));
+  const Format& format = found->second;
+  const int64_t fromDtsUs = ToMicroseconds(format.track, samples.front().dts);
+  const int64_t toDtsUs = ToMicroseconds(format.track, samples.back().dts);
+  if (IsBehindPlayback(fromDtsUs) || IsOverlappedByNewer(format.generation, fromDtsUs, toDtsUs))
+    return true;
+  DropOverlappedPackets(format.generation, fromDtsUs, toDtsUs);
   for (const media::Sample& sample : samples)
-    Insert(MakePacket(sample, data));
+    Insert(MakePacket(format, sample, data));
   return true;
 }
 
 /*! Whether a segment starts at or before the last packet handed out, so Kodi has moved past it. */
-bool TrackBuffer::IsBehindPlayback(const std::vector<media::Sample>& samples) const
+bool TrackBuffer::IsBehindPlayback(int64_t fromDtsUs) const
 {
-  return m_handedOut && ToMicroseconds(samples.front().dts) <= m_lastHandedOutDtsUs;
+  return m_handedOut && fromDtsUs <= m_lastHandedOutDtsUs;
 }
 
-/*! Drops queued packets of earlier generations within a newer segment's span. */
-void TrackBuffer::DropOverlappedPackets(int64_t fromDtsUs, int64_t toDtsUs)
+/*! Whether a newer generation's packets are already queued within an older segment's span. */
+bool TrackBuffer::IsOverlappedByNewer(uint32_t generation, int64_t fromDtsUs, int64_t toDtsUs) const
+{
+  return std::any_of(m_packets.begin(), m_packets.end(),
+                     [&](const Packet& packet) {
+                       return packet.generation > generation && packet.dtsUs >= fromDtsUs &&
+                              packet.dtsUs <= toDtsUs;
+                     });
+}
+
+/*! Drops queued packets of older generations within a newer segment's span. */
+void TrackBuffer::DropOverlappedPackets(uint32_t generation, int64_t fromDtsUs, int64_t toDtsUs)
 {
   m_packets.erase(std::remove_if(m_packets.begin(), m_packets.end(),
-                                 [&](const Packet& packet)
-                                 {
-                                   return packet.generation != m_generation &&
+                                 [&](const Packet& packet) {
+                                   return packet.generation < generation &&
                                           packet.dtsUs >= fromDtsUs && packet.dtsUs <= toDtsUs;
                                  }),
                   m_packets.end());
@@ -114,35 +129,40 @@ Packet TrackBuffer::Pop()
   return packet;
 }
 
-bool TrackBuffer::ParseTrack(const std::vector<uint8_t>& data, media::TrackInfo& track) const
+bool TrackBuffer::ParseTrack(Container container,
+                             const std::vector<uint8_t>& data,
+                             media::TrackInfo& track)
 {
-  if (m_container == Container::WEBM)
+  if (container == Container::WEBM)
     return webm::ParseInitSegment(data.data(), data.size(), track);
   return mp4::ParseInitSegment(data.data(), data.size(), track);
 }
 
-bool TrackBuffer::ParseSamples(const std::vector<uint8_t>& data,
-                               std::vector<media::Sample>& samples) const
+bool TrackBuffer::ParseSamples(const Format& format,
+                               const std::vector<uint8_t>& data,
+                               std::vector<media::Sample>& samples)
 {
-  if (m_container == Container::WEBM)
-    return webm::ParseClusters(data.data(), data.size(), m_track, samples);
-  return mp4::ParseFragments(data.data(), data.size(), m_track, samples);
+  if (format.container == Container::WEBM)
+    return webm::ParseClusters(data.data(), data.size(), format.track, samples);
+  return mp4::ParseFragments(data.data(), data.size(), format.track, samples);
 }
 
-int64_t TrackBuffer::ToMicroseconds(int64_t ticks) const
+int64_t TrackBuffer::ToMicroseconds(const media::TrackInfo& track, int64_t ticks)
 {
-  return ticks * MICROSECONDS / m_track.timescale;
+  return ticks * MICROSECONDS / track.timescale;
 }
 
-Packet TrackBuffer::MakePacket(const media::Sample& sample, const std::vector<uint8_t>& data) const
+Packet TrackBuffer::MakePacket(const Format& format,
+                               const media::Sample& sample,
+                               const std::vector<uint8_t>& data) const
 {
   Packet packet;
   packet.stream = m_stream;
-  packet.dtsUs = ToMicroseconds(sample.dts);
-  packet.ptsUs = ToMicroseconds(sample.pts);
-  packet.durationUs = ToMicroseconds(sample.duration);
+  packet.dtsUs = ToMicroseconds(format.track, sample.dts);
+  packet.ptsUs = ToMicroseconds(format.track, sample.pts);
+  packet.durationUs = ToMicroseconds(format.track, sample.duration);
   packet.keyframe = sample.keyframe;
-  packet.generation = m_generation;
+  packet.generation = format.generation;
   packet.data.assign(data.begin() + sample.offset, data.begin() + sample.offset + sample.size);
   return packet;
 }

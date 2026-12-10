@@ -13,11 +13,18 @@
 using namespace sabr::demux;
 using namespace mp4test;
 
+namespace
+{
+// The itags of a stream's first format and the one it switches to.
+constexpr int32_t OLD = 136;
+constexpr int32_t NEW = 247;
+} // namespace
+
 TEST(DemuxTrackBuffer, TakesTheTrackFromTheInitSegment)
 {
   TrackBuffer buffer(STREAM_AUDIO);
   EXPECT_FALSE(buffer.HasTrack());
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("soun", 48000)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("soun", 48000)));
   EXPECT_TRUE(buffer.HasTrack());
   EXPECT_EQ(buffer.Track().codec, "eac3");
   EXPECT_EQ(buffer.Track().timescale, 48000u);
@@ -26,15 +33,15 @@ TEST(DemuxTrackBuffer, TakesTheTrackFromTheInitSegment)
 TEST(DemuxTrackBuffer, RejectsAMalformedInitSegment)
 {
   TrackBuffer buffer(STREAM_AUDIO);
-  EXPECT_FALSE(buffer.SetInitSegment({1, 2, 3}));
+  EXPECT_FALSE(buffer.SetInitSegment(OLD, {1, 2, 3}));
   EXPECT_FALSE(buffer.HasTrack());
 }
 
 TEST(DemuxTrackBuffer, QueuesSamplesInMicroseconds)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(90000, 3000, 2, 10)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(90000, 3000, 2, 10)));
   EXPECT_EQ(buffer.NextDtsUs(), 1000000);
   EXPECT_EQ(buffer.EndUs(), 1000000 + 2 * 33333);
   const Packet first = buffer.Pop();
@@ -54,14 +61,14 @@ TEST(DemuxTrackBuffer, QueuesSamplesInMicroseconds)
 TEST(DemuxTrackBuffer, NeedsTheTrackBeforeMedia)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  EXPECT_FALSE(buffer.AddMediaSegment(MediaSegmentFor(0, 3000, 1, 0)));
+  EXPECT_FALSE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 3000, 1, 0)));
 }
 
 TEST(DemuxTrackBuffer, ClearsPacketsButKeepsTheTrack)
 {
   TrackBuffer buffer(STREAM_AUDIO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("soun", 48000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 1536, 3, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("soun", 48000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 1536, 3, 0)));
   buffer.Clear();
   EXPECT_TRUE(buffer.Empty());
   EXPECT_TRUE(buffer.HasTrack());
@@ -70,9 +77,9 @@ TEST(DemuxTrackBuffer, ClearsPacketsButKeepsTheTrack)
 TEST(DemuxTrackBuffer, ReadsWebmStreams)
 {
   TrackBuffer buffer(STREAM_AUDIO);
-  ASSERT_TRUE(buffer.SetInitSegment(webmtest::OpusInitSegment()));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, webmtest::OpusInitSegment()));
   EXPECT_EQ(buffer.Track().codec, "opus");
-  ASSERT_TRUE(buffer.AddMediaSegment(webmtest::ClusterOf(2000, 3, 20, 5)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, webmtest::ClusterOf(2000, 3, 20, 5)));
   const Packet first = buffer.Pop();
   EXPECT_EQ(first.dtsUs, 2000000);
   EXPECT_EQ(first.ptsUs, 2000000);
@@ -86,18 +93,18 @@ TEST(DemuxTrackBuffer, ReadsAStreamsSegmentsInItsOwnContainer)
 {
   // An MP4 media segment isn't WebM, so a WebM stream refuses it.
   TrackBuffer buffer(STREAM_AUDIO);
-  ASSERT_TRUE(buffer.SetInitSegment(webmtest::OpusInitSegment()));
-  EXPECT_FALSE(buffer.AddMediaSegment(MediaSegmentFor(0, 1536, 1, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, webmtest::OpusInitSegment()));
+  EXPECT_FALSE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 1536, 1, 0)));
 }
 
 TEST(DemuxTrackBuffer, ChangesTrackAtTheNewGenerationsFirstPacket)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 2, 0)));
   // The format changes: a new init segment, then the new format's segment from 2 s.
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(2 * 15360, 15360, 1, 9)));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, MediaSegmentFor(2 * 15360, 15360, 1, 9)));
   EXPECT_EQ(buffer.Track().timescale, 90000u);
   EXPECT_EQ(buffer.NextGeneration(), 0u);
   buffer.Pop();
@@ -113,10 +120,10 @@ TEST(DemuxTrackBuffer, ChangesTrackAtTheNewGenerationsFirstPacket)
 TEST(DemuxTrackBuffer, DropsQueuedPacketsTheNewGenerationOverlaps)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 4, 0)));
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(2 * 15360, 15360, 2, 9)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 4, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, MediaSegmentFor(2 * 15360, 15360, 2, 9)));
   std::vector<int64_t> times;
   while (!buffer.Empty())
     times.push_back(buffer.Pop().dtsUs);
@@ -127,11 +134,11 @@ TEST(DemuxTrackBuffer, InsertsALateSegmentInTimeOrder)
 {
   // The new format's segment for 3 s arrives before the one filling 1 s to 3 s.
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 1, 0)));
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(3 * 15360, 15360, 1, 30)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(1 * 15360, 15360, 2, 10)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 1, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, MediaSegmentFor(3 * 15360, 15360, 1, 30)));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, MediaSegmentFor(1 * 15360, 15360, 2, 10)));
   std::vector<int64_t> times;
   while (!buffer.Empty())
     times.push_back(buffer.Pop().dtsUs);
@@ -141,14 +148,14 @@ TEST(DemuxTrackBuffer, InsertsALateSegmentInTimeOrder)
 TEST(DemuxTrackBuffer, DropsASegmentKodiHasMovedPast)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 4, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 4, 0)));
   buffer.Pop();
   buffer.Pop();
   // The new format arrives starting at 1 s, behind the packet at 1 s already handed out: the old
   // format's queued packets play on instead.
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(1 * 15360, 15360, 3, 9)));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, MediaSegmentFor(1 * 15360, 15360, 3, 9)));
   std::vector<int64_t> times;
   while (!buffer.Empty())
     times.push_back(buffer.Pop().dtsUs);
@@ -158,9 +165,9 @@ TEST(DemuxTrackBuffer, DropsASegmentKodiHasMovedPast)
 TEST(DemuxTrackBuffer, SkipsPacketsAlreadyQueued)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 2, 0)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 2, 0)));
   buffer.Pop();
   buffer.Pop();
   EXPECT_TRUE(buffer.Empty());
@@ -169,20 +176,57 @@ TEST(DemuxTrackBuffer, SkipsPacketsAlreadyQueued)
 TEST(DemuxTrackBuffer, TakesAnyTimeAgainAfterASeek)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(5 * 90000, 90000, 1, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(5 * 90000, 90000, 1, 0)));
   buffer.Pop();
   buffer.Clear();
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 1, 0)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 1, 0)));
   EXPECT_EQ(buffer.Pop().dtsUs, 0);
 }
 
 TEST(DemuxTrackBuffer, KeepsTheLatestTrackAfterClearing)
 {
   TrackBuffer buffer(STREAM_VIDEO);
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 90000)));
-  ASSERT_TRUE(buffer.AddMediaSegment(MediaSegmentFor(0, 90000, 2, 0)));
-  ASSERT_TRUE(buffer.SetInitSegment(InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 2, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, InitSegmentFor("vide", 15360)));
   buffer.Clear();
   EXPECT_EQ(buffer.Track().timescale, 15360u);
+}
+
+TEST(DemuxTrackBuffer, NeedsTheSegmentsOwnFormat)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  EXPECT_FALSE(buffer.AddMediaSegment(NEW, MediaSegmentFor(0, 90000, 1, 0)));
+}
+
+TEST(DemuxTrackBuffer, SwitchesContainerAndReadsALateSegmentOfTheOldOne)
+{
+  // MP4 audio switches to WebM; the MP4 segment for 1 s arrives after the WebM init segment.
+  TrackBuffer buffer(STREAM_AUDIO);
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("soun", 48000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 48000, 1, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, webmtest::OpusInitSegment()));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, webmtest::ClusterOf(2000, 1, 20, 5)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(48000, 48000, 1, 1)));
+  EXPECT_EQ(buffer.Track().codec, "eac3");
+  EXPECT_EQ(buffer.Pop().dtsUs, 0);
+  EXPECT_EQ(buffer.Pop().dtsUs, 1000000);
+  EXPECT_EQ(buffer.Track().codec, "opus");
+  EXPECT_EQ(buffer.Pop().dtsUs, 2000000);
+}
+
+TEST(DemuxTrackBuffer, DropsAnOldSegmentWhereTheNewFormatIsQueued)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 1, 0)));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, MediaSegmentFor(1 * 15360, 15360, 2, 9)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(90000, 90000, 2, 1)));
+  std::vector<uint32_t> generations;
+  while (!buffer.Empty())
+    generations.push_back(buffer.Pop().generation);
+  EXPECT_EQ(generations, (std::vector<uint32_t>{0, 1, 1}));
 }

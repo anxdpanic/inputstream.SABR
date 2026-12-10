@@ -14,7 +14,7 @@ void Demuxer::OnInitSegment(SegmentKind kind,
                             const std::vector<uint8_t>& data)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  if (!BufferFor(kind).SetInitSegment(data))
+  if (!BufferFor(kind).SetInitSegment(format.itag, data))
     Fail("the init segment of itag " + std::to_string(format.itag));
   m_arrived.notify_all();
 }
@@ -25,7 +25,7 @@ void Demuxer::OnMediaSegment(SegmentKind kind,
                              const std::vector<uint8_t>& data)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  if (!BufferFor(kind).AddMediaSegment(data))
+  if (!BufferFor(kind).AddMediaSegment(format.itag, data))
     Fail("segment " + std::to_string(header.sequenceNumber) + " of itag " +
          std::to_string(format.itag));
   m_arrived.notify_all();
