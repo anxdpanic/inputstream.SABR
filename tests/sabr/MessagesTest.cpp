@@ -66,6 +66,19 @@ TEST(SabrMessages, DecodesMediaHeader)
   EXPECT_EQ(header.timeRange.timescale, 90000);
 }
 
+TEST(SabrMessages, DecodesAResumedPartsOffset)
+{
+  Writer writer;
+  writer.Varint(1, 2);
+  writer.Varint(9, 7);
+  writer.Varint(17, 300000);
+  writer.Varint(18, 120000);
+  MediaHeader header;
+  ASSERT_TRUE(DecodeMediaHeader(writer.Data(), header));
+  EXPECT_EQ(header.offsetFromStartOfSegment, 300000);
+  EXPECT_EQ(header.partialBytesToReturn, 120000);
+}
+
 TEST(SabrMessages, DecodesInitSegmentHeader)
 {
   Writer writer;

@@ -58,6 +58,10 @@ struct MediaHeader
   FormatId formatId;
   int64_t contentLength = 0;
   TimeRange timeRange;
+  /*! Where in the segment these bytes start, when the server resumes a segment cut off before. */
+  int64_t offsetFromStartOfSegment = 0;
+  /*! How many bytes of the segment follow, when it is a resumed part. */
+  int64_t partialBytesToReturn = 0;
 
   /*!
    * \brief Where the segment starts, in milliseconds: start_ms when the server sent it, otherwise from

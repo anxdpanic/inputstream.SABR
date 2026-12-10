@@ -103,6 +103,28 @@ TEST(SabrRequest, NamesTheAudioTrack)
   EXPECT_EQ(Fields(Fields(plain.data(), plain.size()).find(1)->second).count(69), 0u);
 }
 
+TEST(SabrRequest, EncodesPartialSegments)
+{
+  AbrRequest request = MinimalRequest();
+  PartialSegment segment;
+  segment.formatId = {137, 222, ""};
+  segment.sequenceNumber = 7;
+  segment.timeRange = {450000, 90000, 90000};
+  segment.offset = 300000;
+  request.partialSegments = {segment};
+  const Bytes body = EncodeAbrRequest(request);
+  const auto partial = Fields(Fields(body.data(), body.size()).find(6)->second);
+  EXPECT_EQ(Fields(partial.find(1)->second).find(1)->second.value, 137u);
+  EXPECT_EQ(partial.find(2)->second.value, 222u);
+  EXPECT_EQ(partial.find(3)->second.value, 7u);
+  EXPECT_EQ(Fields(partial.find(4)->second).find(1)->second.value, 450000u);
+  EXPECT_EQ(partial.find(5)->second.value, 300000u);
+  EXPECT_EQ(
+      Fields(EncodeAbrRequest(MinimalRequest()).data(), EncodeAbrRequest(MinimalRequest()).size())
+          .count(6),
+      0u);
+}
+
 TEST(SabrRequest, EncodesSelectedFormats)
 {
   const Bytes body = EncodeAbrRequest(MinimalRequest());

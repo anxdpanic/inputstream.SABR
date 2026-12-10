@@ -138,6 +138,13 @@ bool DecodeMediaHeader(const std::vector<uint8_t>& payload, MediaHeader& header)
                                    case 15:
                                      nestedOk = DecodeTimeRange(f, header.timeRange) && nestedOk;
                                      break;
+                                   case 17:
+                                     header.offsetFromStartOfSegment =
+                                         static_cast<int64_t>(f.value);
+                                     break;
+                                   case 18:
+                                     header.partialBytesToReturn = static_cast<int64_t>(f.value);
+                                     break;
                                  }
                                });
   return ok && nestedOk;

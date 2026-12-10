@@ -34,6 +34,15 @@ struct BufferedRange
   TimeRange timeRange;
 };
 
+/*! \brief A segment a reply was cut off in, and how much of it the player holds, so it can resume. */
+struct PartialSegment
+{
+  FormatId formatId;
+  int32_t sequenceNumber = 0;
+  TimeRange timeRange;
+  int64_t offset = 0;
+};
+
 /*! \brief The InnerTube client the stream address was issued to. */
 struct ClientInfo
 {
@@ -64,6 +73,7 @@ struct AbrRequest
   std::vector<uint8_t> ustreamerConfig;
   std::vector<FormatId> initializedFormats;
   std::vector<BufferedRange> bufferedRanges;
+  std::vector<PartialSegment> partialSegments;
   std::vector<FormatId> audioFormats;
   std::vector<FormatId> videoFormats;
   ClientInfo client;

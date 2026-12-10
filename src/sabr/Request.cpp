@@ -65,6 +65,19 @@ Writer EncodeBufferedRange(const BufferedRange& range)
   return writer;
 }
 
+Writer EncodePartialSegment(const PartialSegment& segment)
+{
+  Writer writer;
+  writer.Message(1, EncodeFormatId(segment.formatId));
+  if (segment.formatId.lastModified)
+    writer.Varint(2, segment.formatId.lastModified);
+  writer.Varint(3, static_cast<uint64_t>(segment.sequenceNumber));
+  if (segment.timeRange.timescale)
+    writer.Message(4, EncodeTimeRange(segment.timeRange));
+  writer.Varint(5, static_cast<uint64_t>(segment.offset));
+  return writer;
+}
+
 Writer EncodeClientInfo(const ClientInfo& client)
 {
   Writer writer;
@@ -113,6 +126,8 @@ std::vector<uint8_t> EncodeAbrRequest(const AbrRequest& request)
     writer.Message(3, EncodeBufferedRange(range));
   writer.Varint(4, static_cast<uint64_t>(request.playerTimeMs));
   writer.Bytes(5, request.ustreamerConfig);
+  for (const PartialSegment& segment : request.partialSegments)
+    writer.Message(6, EncodePartialSegment(segment));
   WriteFormatIds(writer, 16, request.audioFormats);
   WriteFormatIds(writer, 17, request.videoFormats);
   writer.Message(19, EncodeStreamerContext(request));
