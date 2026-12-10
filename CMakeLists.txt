@@ -9,6 +9,9 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# KODI_INCLUDE_DIR ends in .../kodi; the sources include <kodi/...>.
+include_directories(${KODI_INCLUDE_DIR}/..)
+
 set(SABR_SOURCES
   src/kodi/Addon.cpp
   src/kodi/InputStream.cpp
