@@ -11,6 +11,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # The protocol, parsing and buffering code: no Kodi dependency, so the tests build without Kodi.
 set(CORE_SOURCES
   src/mp4/Boxes.cpp
+  src/mp4/Fragment.cpp
   src/mp4/InitSegment.cpp
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
@@ -21,6 +22,7 @@ set(CORE_SOURCES
 
 set(CORE_HEADERS
   src/mp4/Boxes.h
+  src/mp4/Fragment.h
   src/mp4/InitSegment.h
   src/protobuf/Reader.h
   src/protobuf/WireType.h

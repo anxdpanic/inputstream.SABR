@@ -4,6 +4,7 @@ include(GoogleTest)
 # One test program for the whole core library; each source file covers one module.
 set(TEST_SOURCES
   mp4/BoxesTest.cpp
+  mp4/FragmentTest.cpp
   mp4/InitSegmentTest.cpp
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
