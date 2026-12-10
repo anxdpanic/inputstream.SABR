@@ -4,12 +4,12 @@
 
 Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask a client
 (an app client signed out, or the TV client signed in) for the video's player response, picks an H.264
-or AV1 video format with AAC audio (MP4), or a VP9 one with Opus (WebM), and plays the response's SABR
-address with the ListItem properties inputstream.sabr reads.
+or AV1 video format with AAC audio (MP4), or a VP9 one with Opus (WebM), SDR or HDR, and plays the
+response's SABR address with the ListItem properties inputstream.sabr reads.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
-  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|vp9[,<max height>]]])"
+  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|av1hdr|vp9|vp9hdr[,<max height>]]])"
 The client key is one of the YouTube add-on's player clients (default android), or tv for its TV client,
 signed in with the add-on's sign-in.
 """
@@ -47,12 +47,25 @@ def ustreamer_config(response):
             .get('mediaUstreamerRequestConfig', {}).get('videoPlaybackUstreamerConfig'))
 
 
-# The video codec asked for: its name in a format's mimeType, and the audio mimeType to pair with it.
+# The video codecs to ask for: which of a format's codecs strings match, and the audio mimeType to pair.
 CODECS = {
-    'avc1': ('avc1', 'audio/mp4'),
-    'av1': ('av01', 'audio/mp4'),
-    'vp9': ('vp9', 'audio/webm'),
+    'avc1': (lambda codecs: codecs.startswith('avc1'), 'audio/mp4'),
+    'av1': (lambda codecs: codecs.startswith('av01') and av1_bit_depth(codecs) == '08', 'audio/mp4'),
+    'av1hdr': (lambda codecs: codecs.startswith('av01') and av1_bit_depth(codecs) == '10', 'audio/mp4'),
+    'vp9': (lambda codecs: codecs == 'vp9', 'audio/webm'),
+    'vp9hdr': (lambda codecs: codecs == 'vp9.2', 'audio/webm'),
 }
+
+
+def av1_bit_depth(codecs):
+    """The bit depth field of an av01 codecs string (av01.profile.levelTier.bitDepth...)."""
+    fields = codecs.split('.')
+    return fields[3] if len(fields) > 3 else ''
+
+
+def codecs_of(fmt):
+    """The codecs string of a format's mimeType, e.g. vp9.2 from video/webm; codecs="vp9.2"."""
+    return fmt.get('mimeType', '').partition('codecs="')[2].rstrip('"')
 
 
 def pick_audio(formats, mime):
@@ -61,10 +74,10 @@ def pick_audio(formats, mime):
     return max(audio, key=lambda f: f.get('bitrate', 0), default=None)
 
 
-def pick_video(formats, codec, max_height):
-    """The tallest video of the codec up to max_height."""
+def pick_video(formats, matches, max_height):
+    """The tallest video whose codecs string matches, up to max_height."""
     videos = [f for f in formats if f.get('mimeType', '').startswith('video/')
-              and codec in f.get('mimeType', '') and f.get('height', 0) <= max_height]
+              and matches(codecs_of(f)) and f.get('height', 0) <= max_height]
     return max(videos, key=lambda f: (f.get('height', 0), f.get('bitrate', 0)), default=None)
 
 
@@ -100,13 +113,13 @@ def write_summary(summary):
 def main(args):
     video_id = args[0] if args else 'b7mjp7MDx_w'
     client = client_named(args[1] if len(args) > 1 else 'android')
-    codec, audio_mime = CODECS[args[2] if len(args) > 2 else 'avc1']
+    matches, audio_mime = CODECS[args[2] if len(args) > 2 else 'avc1']
     response = player_response(video_id, client)
     data = response.get('streamingData', {})
     formats = data.get('adaptiveFormats', [])
     url, config = data.get('serverAbrStreamingUrl'), ustreamer_config(response)
     max_height = int(args[3]) if len(args) > 3 else DEFAULT_MAX_HEIGHT
-    audio, video = pick_audio(formats, audio_mime), pick_video(formats, codec, max_height)
+    audio, video = pick_audio(formats, audio_mime), pick_video(formats, matches, max_height)
     summary = {'video': video_id, 'client': client['key'],
                'status': response.get('playabilityStatus', {}).get('status'),
                'sabr_url': bool(url), 'ustreamer_config': bool(config),
