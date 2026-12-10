@@ -5,6 +5,7 @@ include(GoogleTest)
 set(TEST_SOURCES
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
+  ump/PartParserTest.cpp
 )
 
 add_executable(sabr_tests ${TEST_SOURCES})
