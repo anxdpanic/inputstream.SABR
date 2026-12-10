@@ -48,15 +48,62 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
   addon:
-    name: Add-on (Linux x86_64)
-    runs-on: ubuntu-24.04
+    name: Add-on (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            runner: ubuntu-24.04
+          - platform: linux-aarch64
+            runner: ubuntu-24.04-arm
+          - platform: linux-armhf
+            runner: ubuntu-24.04
+            toolchain: linux-armhf.cmake
+          - platform: android-arm64-v8a
+            runner: ubuntu-24.04
+            toolchain: android.cmake
+            android_abi: arm64-v8a
+          - platform: android-armeabi-v7a
+            runner: ubuntu-24.04
+            toolchain: android.cmake
+            android_abi: armeabi-v7a
+          - platform: windows-x86_64
+            runner: windows-2022
+            generator: Visual Studio 17 2022
+          - platform: macos
+            runner: macos-15-intel
+    defaults:
+      run:
+        shell: bash
+    env:
+      ANDROID_ABI: ${{ matrix.android_abi }}
+      ANDROID_PLATFORM: android-21
+      # One macOS build for both Apple silicon and Intel; CMake reads this from the environment.
+      CMAKE_OSX_ARCHITECTURES: arm64;x86_64
     steps:
       - name: Check out the add-on
         uses: actions/checkout@v4
         with:
           path: ${{ env.ADDON_ID }}
       - name: Install zlib
+        if: runner.os == 'Linux' && matrix.toolchain == ''
         run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
+      - name: Install the armhf cross compiler and zlib
+        if: matrix.platform == 'linux-armhf'
+        run: |
+          # The runner's sources serve amd64; armhf packages come from Ubuntu's ports archive.
+          sudo sed -i 's/^Types: deb$/Types: deb\nArchitectures: amd64/' /etc/apt/sources.list.d/ubuntu.sources
+          printf '%s\n' \
+            'Types: deb' \
+            'URIs: http://ports.ubuntu.com/ubuntu-ports' \
+            'Suites: noble noble-updates noble-security' \
+            'Components: main universe' \
+            'Architectures: armhf' | sudo tee /etc/apt/sources.list.d/ports.sources
+          sudo dpkg --add-architecture armhf
+          sudo apt-get update
+          sudo apt-get install -y g++-arm-linux-gnueabihf zlib1g-dev:armhf
       - name: Check out Kodi
         uses: actions/checkout@v4
         with:
@@ -70,21 +117,30 @@ jobs:
           echo "${ADDON_ID} https://github.com/${GITHUB_REPOSITORY} ${GITHUB_SHA}" > "defs/${ADDON_ID}/${ADDON_ID}.txt"
           echo all > "defs/${ADDON_ID}/platforms.txt"
       - name: Configure
-        run: >
-          cmake -S kodi/cmake/addons -B build
-          -DADDONS_TO_BUILD="${ADDON_ID}"
-          -DADDONS_DEFINITION_DIR="${GITHUB_WORKSPACE}/defs"
-          -DADDON_SRC_PREFIX="${GITHUB_WORKSPACE}"
-          -DCMAKE_BUILD_TYPE=Release
-          -DPACKAGE_ZIP=ON
-          -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/install"
+        run: |
+          args=(-DADDONS_TO_BUILD="${ADDON_ID}"
+                -DADDONS_DEFINITION_DIR="${GITHUB_WORKSPACE}/defs"
+                -DADDON_SRC_PREFIX="${GITHUB_WORKSPACE}"
+                -DCMAKE_BUILD_TYPE=Release
+                -DPACKAGE_ZIP=ON
+                -DCMAKE_INSTALL_PREFIX="${GITHUB_WORKSPACE}/install")
+          if [ -n "${{ matrix.toolchain }}" ]; then
+            args+=(-DCMAKE_TOOLCHAIN_FILE="${GITHUB_WORKSPACE}/${ADDON_ID}/.github/toolchains/${{ matrix.toolchain }}")
+          fi
+          if [ -n "${{ matrix.generator }}" ]; then
+            args+=(-G "${{ matrix.generator }}" -A x64)
+          fi
+          cmake -S kodi/cmake/addons -B build "${args[@]}"
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --config Release --parallel
       - name: Package
         run: |
           version=$(sed -n 's/^ *version="\([^"]*\)".*/\1/p' "install/${ADDON_ID}/addon.xml" | head -1)
-          (cd install && zip -qr "../${ADDON_ID}-${version}-linux-x86_64.zip" "${ADDON_ID}")
-          echo "ZIP=${ADDON_ID}-${version}-linux-x86_64.zip" >> "$GITHUB_ENV"
+          zip="${ADDON_ID}-${version}-${{ matrix.platform }}.zip"
+          python=$(command -v python3 || command -v python)
+          "${python}" -c 'import shutil, sys; shutil.make_archive(sys.argv[1][:-4], "zip", "install", sys.argv[2])' \
+            "${zip}" "${ADDON_ID}"
+          echo "ZIP=${zip}" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ZIP }}

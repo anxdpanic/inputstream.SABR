@@ -80,6 +80,15 @@ cmake --build build
 `ADDON_SRC_PREFIX` points at the folder holding this checkout, so the local sources are built instead of the
 ones the definition file names. The checkout's folder must be named `inputstream.sabr`, the add-on's id.
 
+Other platforms take more arguments to that first `cmake`, as CI passes them:
+
+| Platform | Arguments |
+|---|---|
+| Linux armhf, from x86_64 | `-DCMAKE_TOOLCHAIN_FILE=<checkout>/.github/toolchains/linux-armhf.cmake`, with `g++-arm-linux-gnueabihf` and `zlib1g-dev:armhf` installed |
+| Android | `-DCMAKE_TOOLCHAIN_FILE=<checkout>/.github/toolchains/android.cmake`, with `ANDROID_NDK_HOME`, `ANDROID_ABI` (`arm64-v8a` or `armeabi-v7a`) and `ANDROID_PLATFORM` (`android-21`) in the environment |
+| Windows | `-G "Visual Studio 17 2022" -A x64`; zlib is built from `depends/windows` and linked in statically |
+| macOS | none; `CMAKE_OSX_ARCHITECTURES="arm64;x86_64"` in the environment makes one build for both |
+
 ## Unit tests without Kodi
 
 Everything under `src/` except `src/kodi/` is plain C++17 (the `sabr_core` library), so its tests build on any
@@ -99,6 +108,7 @@ ctest --test-dir build --output-on-failure
 |---|---|
 | Formatting | `clang-format --dry-run --Werror` (version 18.1.8, Kodi's `.clang-format`) over every `.cpp` and `.h` |
 | Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite, on x86_64 and aarch64 |
-| Add-on (Linux x86_64) | builds through Kodi's `cmake/addons` at `21.3-Omega`, as above, and uploads the add-on zip |
+| Add-on | builds through Kodi's `cmake/addons` at `21.3-Omega`, as above, for Linux (x86_64, aarch64, armhf), Android (arm64-v8a, armeabi-v7a), Windows (x86_64) and macOS (universal), uploading each add-on zip |
+
 
 To format before committing: `pip install clang-format==18.1.8`, then `clang-format -i` on the changed files.
