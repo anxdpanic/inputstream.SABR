@@ -10,6 +10,7 @@
 #include "Error.h"
 #include "FormatState.h"
 #include "Messages.h"
+#include "Reload.h"
 #include "Request.h"
 #include "SegmentSink.h"
 #include "net/Transport.h"
@@ -52,6 +53,8 @@ enum class FetchResult
   FATAL,
   /*! Abort() stopped the request; nothing went wrong. */
   ABORTED,
+  /*! The server asked for a fresh player response (ReloadToken()); ApplyReload() goes on. */
+  RELOAD,
 };
 
 /*!
@@ -117,6 +120,18 @@ public:
   /*! \brief The video format playing, or being switched to. */
   const FormatId& VideoFormat() const { return m_video.Id(); }
 
+  /*!
+   * \brief Goes on with a fresh player response's address and ustreamer config (and PO token, when it
+   *        has one), from where playback is: what is held stays, the SABR contexts start over.
+   */
+  void ApplyReload(const ReloadInfo& info);
+
+  /*! \brief The token the server sent with its last reload request; empty when it sent none. */
+  const std::string& ReloadToken() const { return m_reloadToken; }
+
+  /*! \brief When the SABR address expires, in Unix seconds; 0 when it doesn't say. */
+  int64_t ExpiresAt() const { return m_expiresAt; }
+
   /*! \brief Moves playback: what is held is forgotten and the next request starts at timeMs. */
   void Seek(int64_t timeMs);
 
@@ -173,6 +188,8 @@ private:
   bool OnSabrError(const std::vector<uint8_t>& payload);
   bool OnSabrSeek(const std::vector<uint8_t>& payload);
   bool OnStreamProtectionStatus(const std::vector<uint8_t>& payload);
+  bool OnReloadPlayerResponse(const std::vector<uint8_t>& payload);
+  void SetUrl(const std::string& url);
   bool OnSabrContextUpdate(const std::vector<uint8_t>& payload);
   bool OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload);
 
@@ -185,6 +202,10 @@ private:
   SessionConfig m_config;
   net::Transport& m_transport;
   std::string m_url;
+  int64_t m_expiresAt = 0;
+  /*! Whether the reply being read asked for a reload, and the token it sent. */
+  bool m_reloadRequested = false;
+  std::string m_reloadToken;
   ReplyStats m_lastReply;
   uint64_t m_bandwidthEstimate = 0;
   int32_t m_viewportWidth = 0;

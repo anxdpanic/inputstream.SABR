@@ -31,6 +31,7 @@ Session::Session(SessionConfig config, net::Transport& transport)
   : m_config(std::move(config)),
     m_transport(transport),
     m_url(m_config.url),
+    m_expiresAt(AddressExpiry(m_config.url)),
     m_audio(m_config.audioFormat),
     m_video(m_config.videoFormat)
 {
@@ -41,6 +42,7 @@ FetchResult Session::Fetch(SegmentSink& sink)
   if (m_aborted)
     return FetchResult::ABORTED;
   m_backoffMs = 0;
+  m_reloadRequested = false;
   m_pending.clear();
   m_lastReply = ReplyStats();
   const auto start = std::chrono::steady_clock::now();
@@ -271,7 +273,15 @@ FetchResult Session::ReadReply(net::ResponseStream& reply, SegmentSink& sink)
   }
   if (m_aborted)
     return FetchResult::ABORTED;
-  if (read < 0 || parser.Pending() > 0)
+  const bool cutShort = read < 0 || parser.Pending() > 0;
+  if (m_reloadRequested)
+  {
+    if (cutShort)
+      KeepPartialSegments();
+    Fail(ErrorKind::RELOAD_REQUIRED);
+    return FetchResult::RELOAD;
+  }
+  if (cutShort)
   {
     KeepPartialSegments();
     Fail(ErrorKind::REPLY_CUT_SHORT);
@@ -303,7 +313,7 @@ bool Session::HandlePart(const ump::Part& part, SegmentSink& sink)
     case ump::PART_SABR_SEEK:
       return OnSabrSeek(part.payload);
     case ump::PART_RELOAD_PLAYER_RESPONSE:
-      return Fail(ErrorKind::RELOAD_REQUIRED);
+      return OnReloadPlayerResponse(part.payload);
     case ump::PART_STREAM_PROTECTION_STATUS:
       return OnStreamProtectionStatus(part.payload);
     case ump::PART_SABR_CONTEXT_UPDATE:
@@ -415,8 +425,35 @@ bool Session::OnSabrRedirect(const std::vector<uint8_t>& payload)
   SabrRedirect redirect;
   if (!DecodeSabrRedirect(payload, redirect) || redirect.url.empty())
     return Fail(ErrorKind::MALFORMED_REPLY, "redirect");
-  m_url = redirect.url;
+  SetUrl(redirect.url);
   return true;
+}
+
+bool Session::OnReloadPlayerResponse(const std::vector<uint8_t>& payload)
+{
+  ReloadPlayerResponse reload;
+  if (!DecodeReloadPlayerResponse(payload, reload))
+    return Fail(ErrorKind::MALFORMED_REPLY, "reload request");
+  m_reloadRequested = true;
+  m_reloadToken = reload.token;
+  return true;
+}
+
+void Session::ApplyReload(const ReloadInfo& info)
+{
+  SetUrl(info.url);
+  m_config.ustreamerConfig = info.ustreamerConfig;
+  if (!info.poToken.empty())
+    m_config.poToken = info.poToken;
+  m_contexts = ContextStore();
+  m_reloadToken.clear();
+  m_error = sabr::Error();
+}
+
+void Session::SetUrl(const std::string& url)
+{
+  m_url = url;
+  m_expiresAt = AddressExpiry(url);
 }
 
 bool Session::OnSabrError(const std::vector<uint8_t>& payload)

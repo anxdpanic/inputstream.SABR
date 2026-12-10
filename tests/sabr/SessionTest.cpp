@@ -686,3 +686,58 @@ TEST(SabrSession, StopsOnACorruptGzipSegment)
   EXPECT_EQ(session.Error().kind, ErrorKind::MALFORMED_REPLY);
   EXPECT_EQ(session.Error().detail, "compressed segment");
 }
+
+namespace
+{
+Bytes ReloadReply(const std::string& token)
+{
+  Bytes reply = SecondReply();
+  Writer params;
+  params.String(1, token);
+  Writer context;
+  context.Message(1, params);
+  AddPart(reply, ump::PART_RELOAD_PLAYER_RESPONSE, context.Data());
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, AsksForAReloadWhenTheServerDoes)
+{
+  FakeTransport transport;
+  transport.replies = {ReloadReply("tok")};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::RELOAD);
+  EXPECT_EQ(session.ReloadToken(), "tok");
+  EXPECT_EQ(session.Error().kind, ErrorKind::RELOAD_REQUIRED);
+  EXPECT_EQ(sink.segments.size(), 2u);
+}
+
+TEST(SabrSession, GoesOnFromAReloadWithTheNewAddressAndConfig)
+{
+  FakeTransport transport;
+  transport.replies = {ReloadReply("tok"), SecondReply()};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::RELOAD);
+  ReloadInfo info;
+  info.url = "https://new.googlevideo.com/videoplayback?expire=1800000000";
+  info.ustreamerConfig = {7, 8};
+  session.ApplyReload(info);
+  EXPECT_TRUE(session.ReloadToken().empty());
+  EXPECT_FALSE(session.Error().IsSet());
+  EXPECT_EQ(session.ExpiresAt(), 1800000000);
+  EXPECT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(transport.urls[1].rfind(info.url, 0), 0u);
+  EXPECT_EQ(Fields(transport.bodies[1]).find(5)->second.String(), std::string("\x07\x08"));
+}
+
+TEST(SabrSession, ReadsWhenItsAddressExpires)
+{
+  FakeTransport transport;
+  SessionConfig config = Config();
+  config.url = "https://example.googlevideo.com/videoplayback?expire=1796929765&id=1";
+  Session session(config, transport);
+  EXPECT_EQ(session.ExpiresAt(), 1796929765);
+  EXPECT_EQ(Session(Config(), transport).ExpiresAt(), 0);
+}
