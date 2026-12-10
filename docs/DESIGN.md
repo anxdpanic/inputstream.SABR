@@ -23,7 +23,8 @@ sign-in, format choice); see the README for the properties it passes.
  player::Downloader (own thread) ── Session ── UMP PartParser ── SABR Messages / Request
       │                                 │                           └── protobuf Reader / Writer
       │                                 ▼ SegmentSink
-      └──────────────────────────► demux::Demuxer ── TrackBuffer ── mp4 InitSegment / Fragment / Boxes
+      └──────────────────────────► demux::Demuxer ── TrackBuffer ─┬─ mp4 InitSegment / Fragment / Boxes
+                                                                  └─ webm InitSegment / Cluster / Ebml
 ```
 
 Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested on its own with googletest.
@@ -39,7 +40,9 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 | `sabr/Session` | one request at a time: build it, send it, read the reply, reassemble segments, keep the cookie, contexts, redirect, backoff and readahead target |
 | `sabr/Properties` | turn the caller's ListItem properties into the session's configuration |
 | `player/Downloader` | run the session on its own thread, ahead of playback by the server's readahead target, with retries |
+| `media/Track` | what a container parser reports, whatever the container: the track, and each sample's times and place |
 | `mp4/Boxes`, `InitSegment`, `Fragment` | fragmented MP4: box walking, the track's codec and extradata, each sample's times and bytes |
+| `webm/Ebml`, `InitSegment`, `Cluster` | WebM: EBML element walking, the track from Tracks, each block's time and bytes from the Clusters |
 | `demux/TrackBuffer`, `Demuxer` | packets per stream in microseconds; hand them out in decode order across audio and video |
 | `kodi/InputStream`, `KodiTransport`, `Addon` | Kodi's InputStream API, HTTP through Kodi, the add-on entry point |
 
@@ -75,15 +78,27 @@ millisecond fields out.
 
 ## Demuxing
 
-SABR segments are fragmented MP4 (`moof` + `mdat`), so the add-on demuxes them itself rather than handing Kodi a
-byte stream: the init segment gives each track's codec and extradata (`avcC`, `av1C`, or the AudioSpecificConfig
-from `esds`), and each media segment's `tfhd`/`tfdt`/`trun` give every sample's decode and presentation time,
-duration, sync flag and bytes. Packets go to Kodi in decode order across both streams, each only once the other
-stream has a later packet queued (or has ended), so audio and video stay interleaved.
+SABR segments are fragmented MP4 or WebM, a separate stream per format, so the add-on demuxes them itself rather
+than handing Kodi a byte stream. Each stream's init segment decides its container (WebM starts with an EBML
+header):
+
+- **Fragmented MP4:** the init segment gives the track's codec and extradata (`avcC`, `av1C`, or the
+  AudioSpecificConfig from `esds`), and each media segment's `moof` (`tfhd`, `tfdt`, `trun`) gives every sample's
+  decode and presentation time, duration, sync flag and bytes in the `mdat`.
+- **WebM:** the init segment is the EBML header and a Segment holding Info (the timecode scale) and Tracks (codec,
+  CodecPrivate such as OpusHead, picture size or audio layout), cut off before the first Cluster; its Segment
+  claims the whole file's size, so the EBML reader treats over-long elements as running to the end. Each media
+  segment is whole Clusters: a Timecode, then SimpleBlocks whose relative times, keyframe flags and frames become
+  the samples. VP9 and Opus blocks are already in presentation order, so decode time equals presentation time;
+  durations come from the gap to the next block, or the track's DefaultDuration.
+
+Packets go to Kodi in decode order across both streams, each only once the other stream has a later packet
+queued (or has ended), so audio and video stay interleaved.
 
 ## Limits of this version
 
-- Fragmented MP4 only: H.264, AV1, AAC and E-AC-3. WebM formats (VP9, Opus) need a WebM demuxer.
+- Codecs: H.264, AV1 and VP9 video; AAC, E-AC-3 and Opus audio. WebM blocks with lacing are refused (YouTube
+  doesn't lace). HDR colour information isn't passed to Kodi yet.
 - VOD only: live streams' SABR (live metadata, sequence-based requests) isn't handled.
 - One audio and one video format for the whole playback; no switching between qualities.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require

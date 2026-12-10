@@ -5,10 +5,10 @@ A Kodi InputStream add-on that plays YouTube's SABR (server ABR) streams, kept a
 
 YouTube gives some clients, including the signed-in TV client, only a `serverAbrStreamingUrl` and no direct
 stream addresses. Kodi can't play those on its own. inputstream.sabr speaks the SABR protocol, demuxes the
-fragmented MP4 it carries, and hands Kodi ready audio and video packets.
+fragmented MP4 or WebM it carries, and hands Kodi ready audio and video packets.
 
-**Status:** plays public videos from the app clients' SABR addresses on Kodi 21: H.264 and AV1 video with AAC
-audio, with seeking and pausing. See [the limits](docs/DESIGN.md#limits-of-this-version).
+**Status:** plays public videos from the app clients' SABR addresses on Kodi 21: H.264, AV1 and VP9 video
+(up to 2160p60) with AAC or Opus audio, with seeking and pausing. See [the limits](docs/DESIGN.md#limits-of-this-version).
 
 ## Installing
 
@@ -42,7 +42,8 @@ item.setProperty('inputstream.sabr.client_version', '20.10.38')
 xbmcplugin.setResolvedUrl(handle, True, item)
 ```
 
-The formats must be fragmented MP4 (`audio/mp4`, `video/mp4` with `avc1` or `av01`). The stream address is tied
+The formats can be fragmented MP4 (`video/mp4` with `avc1` or `av01`, `audio/mp4` with `mp4a` or `ec-3`) or
+WebM (`video/webm` with `vp9`, `audio/webm` with `opus`), each stream in either. The stream address is tied
 to the IP address that asked for the player response, so the request has to come from the same device.
 [tools/play.py](tools/play.py) is a working example.
 
