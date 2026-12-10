@@ -8,6 +8,7 @@ set(TEST_SOURCES
   mp4/InitSegmentTest.cpp
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
+  sabr/ContextStoreTest.cpp
   sabr/FormatStateTest.cpp
   sabr/MessagesTest.cpp
   sabr/RequestTest.cpp
