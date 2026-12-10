@@ -375,7 +375,8 @@ TEST(SabrSession, SwitchesVideoFormatFromWhereTheOldOneIsHeld)
   const Bytes& request = transport.bodies[1];
   EXPECT_EQ(SelectedVideoItags(request), (std::vector<uint64_t>{136}));
   const auto durations = BufferedDurationsByItag(request);
-  EXPECT_EQ(durations.at(137), static_cast<uint64_t>(INT32_MAX));
+  // The old format is reported as held as far as it is, not to its end.
+  EXPECT_EQ(durations.at(137), 5000u);
   EXPECT_EQ(durations.count(136), 0u);
   // The old format is held to 5000 ms; the request asks from there.
   EXPECT_EQ(PlayerTime(request), 5000u);

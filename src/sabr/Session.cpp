@@ -21,19 +21,6 @@ constexpr int32_t DEFAULT_READAHEAD_MS = 30000;
 constexpr int32_t ATTESTATION_REQUIRED = 3;
 // What YouTube's own players add to a SABR address, besides the request number.
 constexpr const char* URL_FLAGS = "&ump=1&srfvp=1&alr=yes";
-constexpr int32_t HELD_TO_THE_END = INT32_MAX;
-
-/*! A range claiming a format is held to its end, so the server sends no more of it. */
-BufferedRange HeldToTheEnd(const FormatId& format)
-{
-  BufferedRange range;
-  range.formatId = format;
-  range.startTimeMs = 0;
-  range.durationMs = HELD_TO_THE_END;
-  range.startSegmentIndex = HELD_TO_THE_END;
-  range.endSegmentIndex = HELD_TO_THE_END;
-  return range;
-}
 } // namespace
 
 Session::Session(SessionConfig config, net::Transport& transport)
@@ -183,7 +170,7 @@ std::vector<BufferedRange> Session::BufferedRanges() const
       ranges.push_back(format->Buffered());
   }
   if (m_retiringVideo)
-    ranges.push_back(HeldToTheEnd(m_retiringVideo->Id()));
+    ranges.push_back(m_retiringVideo->Buffered());
   return ranges;
 }
 

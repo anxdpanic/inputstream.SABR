@@ -89,9 +89,11 @@ public:
   /*!
    * \brief Switches video to another format from where the current one is held to.
    *
-   * The next requests select the new format, report the old one as held to the end (so the server stops
-   * sending it) and ask from the old format's held end, so the new format's segments follow on without
-   * overlap. The old format is forgotten once the new one's first media segment arrives.
+   * The next requests select the new format, report what is held of the old one and list it as
+   * initialized, and ask from the old format's held end, so the new format's segments follow on without
+   * overlap. The old format is forgotten once the new one's first media segment arrives. (Reporting the
+   * old format as held to its end, as a request for one format at a time may, makes the server send no
+   * video at all.)
    */
   void SelectVideoFormat(const FormatId& format);
 

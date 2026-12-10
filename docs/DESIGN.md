@@ -108,8 +108,9 @@ follow what the player reports holding:
    switching down at once but up only with 10 seconds held.
 2. Each request reports the estimate, the display size and the height settled on (ClientAbrState 23, 18/19, 21).
 3. `Session::SelectVideoFormat` switches: until the new format's first media segment arrives, requests select
-   it, report the old format as held to its end and list it as initialized (so the server stops sending it),
-   and ask from where the old one is held to.
+   it, report what is held of the old format and list it as initialized, and ask from where the old one is
+   held to; the server sends the new format from there. (Claiming the old format is held to its end, which
+   works for requests naming one format, makes the server send no more video when both share a request.)
 4. The new format's init segment starts a new **generation** of the video stream in its `TrackBuffer`. When the
    first packet of that generation comes up, the Demuxer returns `STREAM_CHANGE` instead, with `Track()` already
    describing the new format; `DemuxRead` sends Kodi `DEMUX_SPECIALID_STREAMCHANGE`, Kodi asks `GetStream()`
