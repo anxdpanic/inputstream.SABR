@@ -20,7 +20,8 @@ namespace sabr::webm
  *
  * The timescale is ticks per second from Info's TimecodeScale (1000 for the default millisecond ticks).
  * Codecs: V_VP9 (vp9), V_AV1 (av1) and A_OPUS (opus), each with its CodecPrivate as extradata
- * (OpusHead for Opus). DefaultDuration, when given, becomes the default sample duration in ticks.
+ * (OpusHead for Opus). DefaultDuration, when given, becomes the default sample duration in ticks, and
+ * a video track's Colour its colour description.
  *
  * \return false when there is no Segment with Tracks holding a track, or the timescale isn't a whole
  *         number of ticks per second. A codec this add-on doesn't know comes back with an empty `codec`.

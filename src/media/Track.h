@@ -26,6 +26,48 @@ enum class TrackType
   AUDIO,
 };
 
+/*! \brief Whether video samples use the full range of values or the limited (broadcast) range. */
+enum class ColourRange
+{
+  UNKNOWN,
+  LIMITED,
+  FULL,
+};
+
+/*!
+ * \brief The display a video was mastered on (SMPTE ST 2086), in CIE 1931 xy and candelas per square
+ *        metre.
+ */
+struct MasteringDisplay
+{
+  /*! x and y of the red, green and blue primaries, in that order. */
+  double primaries[3][2] = {};
+  double whitePoint[2] = {};
+  double luminanceMax = 0;
+  double luminanceMin = 0;
+};
+
+/*!
+ * \brief How a video's sample values map to colours, which is what HDR playback needs.
+ *
+ * `matrix`, `primaries` and `transfer` are the ISO/IEC 23001-8 code points both WebM and MP4 store
+ * (9, 9 and 16 for BT.2020 with PQ; 2 means unspecified), which are also the numbers Kodi's colour
+ * enums use.
+ */
+struct Colour
+{
+  uint32_t matrix = 2;
+  uint32_t primaries = 2;
+  uint32_t transfer = 2;
+  ColourRange range = ColourRange::UNKNOWN;
+  bool hasMasteringDisplay = false;
+  MasteringDisplay masteringDisplay;
+  /*! Content light levels (CTA-861.3): brightest pixel and brightest frame average, cd/m². */
+  bool hasContentLight = false;
+  uint32_t maxContentLight = 0;
+  uint32_t maxFrameAverageLight = 0;
+};
+
 /*!
  * \brief What an init segment says about its one track.
  *
@@ -43,6 +85,8 @@ struct TrackInfo
   std::vector<uint8_t> extraData;
   uint32_t width = 0;
   uint32_t height = 0;
+  /*! Video only: the colour description, when the container gives one. */
+  Colour colour;
   uint32_t channels = 0;
   uint32_t sampleRate = 0;
   uint32_t bitsPerSample = 0;

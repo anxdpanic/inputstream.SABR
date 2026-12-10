@@ -6,6 +6,7 @@
 
 #include "InitSegment.h"
 
+#include "Colour.h"
 #include "Ebml.h"
 #include "Ids.h"
 
@@ -58,6 +59,7 @@ void ReadVideo(const Element& entry, media::TrackInfo& track)
     return;
   track.width = static_cast<uint32_t>(ChildUnsigned(video, ID_PIXEL_WIDTH, 0));
   track.height = static_cast<uint32_t>(ChildUnsigned(video, ID_PIXEL_HEIGHT, 0));
+  ReadColour(video, track.colour);
 }
 
 void ReadAudio(const Element& entry, media::TrackInfo& track)
