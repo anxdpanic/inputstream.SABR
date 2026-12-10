@@ -1,0 +1,11 @@
+find_package(GTest REQUIRED)
+include(GoogleTest)
+
+# One test program for the whole core library; each source file covers one module.
+set(TEST_SOURCES
+  protobuf/WriterTest.cpp
+)
+
+add_executable(sabr_tests ${TEST_SOURCES})
+target_link_libraries(sabr_tests PRIVATE sabr_core GTest::GTest GTest::Main)
+gtest_discover_tests(sabr_tests)

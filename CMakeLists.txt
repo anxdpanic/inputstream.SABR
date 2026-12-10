@@ -1,24 +1,50 @@
 cmake_minimum_required(VERSION 3.10)
 project(inputstream.sabr CXX)
 
-# Kodi's AddonHelpers (through find_package(Kodi)) builds and packages the add-on. Kodi_DIR is the folder holding
-# KodiConfig.cmake: /usr/lib/kodi/cmake on a Kodi install, or the one Kodi's cmake/addons build passes in.
-find_package(Kodi REQUIRED)
+option(BUILD_ADDON "Build the Kodi add-on (needs Kodi's development files)" ON)
+option(BUILD_TESTING "Build the unit tests (needs googletest)" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# KODI_INCLUDE_DIR ends in .../kodi; the sources include <kodi/...>.
-include_directories(${KODI_INCLUDE_DIR}/..)
-
-set(SABR_SOURCES
-  src/kodi/Addon.cpp
-  src/kodi/InputStream.cpp
+# The protocol, parsing and buffering code: no Kodi dependency, so the tests build without Kodi.
+set(CORE_SOURCES
+  src/protobuf/Writer.cpp
 )
 
-set(SABR_HEADERS
-  src/kodi/InputStream.h
+set(CORE_HEADERS
+  src/protobuf/WireType.h
+  src/protobuf/Writer.h
 )
 
-build_addon(inputstream.sabr SABR DEPLIBS)
+add_library(sabr_core STATIC ${CORE_SOURCES} ${CORE_HEADERS})
+target_include_directories(sabr_core PUBLIC src)
+set_target_properties(sabr_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+if(BUILD_ADDON)
+  # Kodi's AddonHelpers (through find_package(Kodi)) builds and packages the add-on. Kodi_DIR is the folder
+  # holding KodiConfig.cmake: /usr/lib/kodi/cmake on a Kodi install, or the one Kodi's cmake/addons build
+  # passes in.
+  find_package(Kodi REQUIRED)
+
+  # KODI_INCLUDE_DIR ends in .../kodi; the sources include <kodi/...>.
+  include_directories(${KODI_INCLUDE_DIR}/..)
+
+  set(SABR_SOURCES
+    src/kodi/Addon.cpp
+    src/kodi/InputStream.cpp
+  )
+
+  set(SABR_HEADERS
+    src/kodi/InputStream.h
+  )
+
+  set(DEPLIBS sabr_core)
+  build_addon(inputstream.sabr SABR DEPLIBS)
+endif()
+
+if(BUILD_TESTING)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
