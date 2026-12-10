@@ -3,13 +3,13 @@
 """Play a YouTube video through inputstream.sabr, for testing the add-on on a device.
 
 Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask a client
-(an app client signed out, or the TV client signed in) for the video's player response, picks an AAC
-audio format and an H.264 (or AV1) video format, and plays the response's SABR address with the ListItem
-properties inputstream.sabr reads.
+(an app client signed out, or the TV client signed in) for the video's player response, picks an H.264
+or AV1 video format with AAC audio (MP4), or a VP9 one with Opus (WebM), and plays the response's SABR
+address with the ListItem properties inputstream.sabr reads.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
-  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1[,<max height>]]])"
+  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|vp9[,<max height>]]])"
 The client key is one of the YouTube add-on's player clients (default android), or tv for its TV client,
 signed in with the add-on's sign-in.
 """
@@ -47,15 +47,23 @@ def ustreamer_config(response):
             .get('mediaUstreamerRequestConfig', {}).get('videoPlaybackUstreamerConfig'))
 
 
-def pick_audio(formats):
-    """AAC audio, itag 140 when offered."""
-    aac = [f for f in formats if f.get('mimeType', '').startswith('audio/mp4')]
-    return next((f for f in aac if f['itag'] == 140), aac[0] if aac else None)
+# The video codec asked for: its name in a format's mimeType, and the audio mimeType to pair with it.
+CODECS = {
+    'avc1': ('avc1', 'audio/mp4'),
+    'av1': ('av01', 'audio/mp4'),
+    'vp9': ('vp9', 'audio/webm'),
+}
+
+
+def pick_audio(formats, mime):
+    """The highest-bitrate audio of a mimeType (audio/mp4 is AAC, audio/webm is Opus)."""
+    audio = [f for f in formats if f.get('mimeType', '').startswith(mime)]
+    return max(audio, key=lambda f: f.get('bitrate', 0), default=None)
 
 
 def pick_video(formats, codec, max_height):
-    """The tallest MP4 video of the codec (avc1 or av01) up to max_height."""
-    videos = [f for f in formats if f.get('mimeType', '').startswith('video/mp4')
+    """The tallest video of the codec up to max_height."""
+    videos = [f for f in formats if f.get('mimeType', '').startswith('video/')
               and codec in f.get('mimeType', '') and f.get('height', 0) <= max_height]
     return max(videos, key=lambda f: (f.get('height', 0), f.get('bitrate', 0)), default=None)
 
@@ -92,17 +100,18 @@ def write_summary(summary):
 def main(args):
     video_id = args[0] if args else 'b7mjp7MDx_w'
     client = client_named(args[1] if len(args) > 1 else 'android')
-    codec = 'av01' if len(args) > 2 and args[2] == 'av1' else 'avc1'
+    codec, audio_mime = CODECS[args[2] if len(args) > 2 else 'avc1']
     response = player_response(video_id, client)
     data = response.get('streamingData', {})
     formats = data.get('adaptiveFormats', [])
     url, config = data.get('serverAbrStreamingUrl'), ustreamer_config(response)
     max_height = int(args[3]) if len(args) > 3 else DEFAULT_MAX_HEIGHT
-    audio, video = pick_audio(formats), pick_video(formats, codec, max_height)
+    audio, video = pick_audio(formats, audio_mime), pick_video(formats, codec, max_height)
     summary = {'video': video_id, 'client': client['key'],
                'status': response.get('playabilityStatus', {}).get('status'),
                'sabr_url': bool(url), 'ustreamer_config': bool(config),
                'audio': audio and format_id(audio), 'video_format': video and format_id(video),
+               'audio_mime': audio and audio.get('mimeType'),
                'video_mime': video and video.get('mimeType'),
                'reason': response.get('playabilityStatus', {}).get('reason'),
                'sabr_has_n': bool(url) and '&n=' in url}
