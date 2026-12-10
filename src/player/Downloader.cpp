@@ -43,6 +43,7 @@ void Downloader::Stop()
     std::lock_guard<std::mutex> lock(m_mutex);
     m_stop = true;
   }
+  m_session.Abort();
   m_wake.notify_all();
   if (m_thread.joinable())
     m_thread.join();
@@ -152,6 +153,8 @@ bool Downloader::NeedsMore() const
 /*! Whether to keep going after a request; on giving up it has finished the download. */
 bool Downloader::HandleResult(FetchResult result)
 {
+  if (result == FetchResult::ABORTED)
+    return false;
   if (result == FetchResult::OK)
   {
     m_retries = 0;

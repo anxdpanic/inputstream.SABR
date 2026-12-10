@@ -34,6 +34,8 @@ Session::Session(SessionConfig config, net::Transport& transport)
 
 FetchResult Session::Fetch(SegmentSink& sink)
 {
+  if (m_aborted)
+    return FetchResult::ABORTED;
   m_backoffMs = 0;
   m_pending.clear();
   m_lastReply = ReplyStats();
@@ -88,6 +90,7 @@ void Session::Seek(int64_t timeMs)
   m_video.ClearBuffered();
   m_retiringVideo.reset();
   m_playerTimeMs = timeMs;
+  m_aborted = false;
 }
 
 bool Session::Finished() const
@@ -198,7 +201,7 @@ FetchResult Session::ReadReply(net::ResponseStream& reply, SegmentSink& sink)
   std::vector<uint8_t> chunk(READ_CHUNK);
   ump::Part part;
   int read;
-  while ((read = reply.Read(chunk.data(), chunk.size())) > 0)
+  while (!m_aborted && (read = reply.Read(chunk.data(), chunk.size())) > 0)
   {
     m_lastReply.bytes += static_cast<uint64_t>(read);
     parser.Feed(chunk.data(), static_cast<size_t>(read));
@@ -208,6 +211,8 @@ FetchResult Session::ReadReply(net::ResponseStream& reply, SegmentSink& sink)
         return FetchResult::FATAL;
     }
   }
+  if (m_aborted)
+    return FetchResult::ABORTED;
   if (read < 0 || parser.Pending() > 0)
   {
     Fail(ErrorKind::REPLY_CUT_SHORT);

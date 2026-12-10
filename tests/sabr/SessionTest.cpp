@@ -471,3 +471,63 @@ TEST(SabrSession, SwitchesAudioTrack)
     EXPECT_NE(Fields(format).find(2)->second.value, 11u);
   }
 }
+
+namespace
+{
+/*! A reply that aborts its session after handing over its first bytes, as a seek would mid-reply. */
+class AbortingReply : public net::ResponseStream
+{
+public:
+  AbortingReply(Session& session, Bytes body) : m_session(session), m_body(std::move(body)) {}
+
+  int Read(uint8_t* buffer, size_t size) override
+  {
+    m_session.Abort();
+    const size_t count = std::min({size, m_body.size(), size_t{7}});
+    std::copy(m_body.begin(), m_body.begin() + count, buffer);
+    m_body.erase(m_body.begin(), m_body.begin() + count);
+    return static_cast<int>(count);
+  }
+
+private:
+  Session& m_session;
+  Bytes m_body;
+};
+
+class AbortingTransport : public net::Transport
+{
+public:
+  std::unique_ptr<net::ResponseStream> Post(const std::string&, const Bytes&) override
+  {
+    ++posts;
+    return std::make_unique<AbortingReply>(*session, FirstReply());
+  }
+
+  Session* session = nullptr;
+  int posts = 0;
+};
+} // namespace
+
+TEST(SabrSession, StopsReadingWhenAborted)
+{
+  AbortingTransport transport;
+  Session session(Config(), transport);
+  transport.session = &session;
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::ABORTED);
+  EXPECT_LT(session.LastReply().bytes, FirstReply().size());
+}
+
+TEST(SabrSession, SendsNothingOnceAbortedUntilASeek)
+{
+  AbortingTransport transport;
+  Session session(Config(), transport);
+  transport.session = &session;
+  session.Abort();
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::ABORTED);
+  EXPECT_EQ(transport.posts, 0);
+  session.Seek(0);
+  session.Fetch(sink);
+  EXPECT_EQ(transport.posts, 1);
+}

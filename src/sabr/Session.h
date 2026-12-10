@@ -50,6 +50,8 @@ enum class FetchResult
   OK,
   RETRY,
   FATAL,
+  /*! Abort() stopped the request; nothing went wrong. */
+  ABORTED,
 };
 
 /*!
@@ -73,6 +75,12 @@ public:
    *         way worth trying again; FATAL when the server refused playback. Error() says why.
    */
   FetchResult Fetch(SegmentSink& sink);
+
+  /*!
+   * \brief Stops the request in flight, between two reads of its reply, and any Fetch() until the next
+   *        Seek(). Callable from any thread: the download stops for a seek or the end of playback.
+   */
+  void Abort() { m_aborted = true; }
 
   /*! \brief Where playback is now, so the server paces what it sends. */
   void SetPlayerTime(int64_t timeMs) { m_playerTimeMs = timeMs; }
@@ -189,6 +197,7 @@ private:
   NextRequestPolicy m_policy;
   int32_t m_backoffMs = 0;
   std::atomic<int64_t> m_playerTimeMs{0};
+  std::atomic<bool> m_aborted{false};
   std::map<uint32_t, PendingSegment> m_pending;
   sabr::Error m_error;
 };
