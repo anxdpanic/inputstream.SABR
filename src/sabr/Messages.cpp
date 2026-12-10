@@ -221,6 +221,26 @@ bool DecodeSabrSeek(const std::vector<uint8_t>& payload, SabrSeek& seek)
                       });
 }
 
+bool DecodeReloadPlayerResponse(const std::vector<uint8_t>& payload, ReloadPlayerResponse& reload)
+{
+  // ReloadPlaybackContext: 1 reload_playback_params, a ReloadPlaybackParams: 1 token.
+  bool nestedOk = true;
+  const bool ok = ForEachField(payload,
+                               [&](const Field& f)
+                               {
+                                 if (f.number != 1)
+                                   return;
+                                 nestedOk = ForEachField(f.Message(),
+                                                         [&reload](const Field& params)
+                                                         {
+                                                           if (params.number == 1)
+                                                             reload.token = params.String();
+                                                         }) &&
+                                            nestedOk;
+                               });
+  return ok && nestedOk;
+}
+
 bool DecodeStreamProtectionStatus(const std::vector<uint8_t>& payload,
                                   StreamProtectionStatus& status)
 {

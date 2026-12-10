@@ -115,6 +115,15 @@ struct SabrSeek
   int64_t TimeMs() const;
 };
 
+/*!
+ * \brief RELOAD_PLAYER_RESPONSE: the server wants a fresh player response. `token` (its
+ *        reloadPlaybackParams) goes into that player request, when there is one.
+ */
+struct ReloadPlayerResponse
+{
+  std::string token;
+};
+
 /*! \brief STREAM_PROTECTION_STATUS: 1 fine, 2 attestation pending, 3 attestation (a PO token) required. */
 struct StreamProtectionStatus
 {
@@ -154,6 +163,7 @@ bool DecodeNextRequestPolicy(const std::vector<uint8_t>& payload, NextRequestPol
 bool DecodeSabrRedirect(const std::vector<uint8_t>& payload, SabrRedirect& redirect);
 bool DecodeSabrError(const std::vector<uint8_t>& payload, SabrError& error);
 bool DecodeSabrSeek(const std::vector<uint8_t>& payload, SabrSeek& seek);
+bool DecodeReloadPlayerResponse(const std::vector<uint8_t>& payload, ReloadPlayerResponse& reload);
 bool DecodeStreamProtectionStatus(const std::vector<uint8_t>& payload,
                                   StreamProtectionStatus& status);
 bool DecodeSabrContextUpdate(const std::vector<uint8_t>& payload, SabrContextUpdate& update);

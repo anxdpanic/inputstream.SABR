@@ -167,6 +167,24 @@ TEST(SabrMessages, SeekWithoutTimescaleIsZero)
   EXPECT_EQ(seek.TimeMs(), 0);
 }
 
+TEST(SabrMessages, DecodesAReloadToken)
+{
+  Writer params;
+  params.String(1, "reload-token");
+  Writer context;
+  context.Message(1, params);
+  ReloadPlayerResponse reload;
+  ASSERT_TRUE(DecodeReloadPlayerResponse(context.Data(), reload));
+  EXPECT_EQ(reload.token, "reload-token");
+}
+
+TEST(SabrMessages, DecodesAReloadWithoutAToken)
+{
+  ReloadPlayerResponse reload;
+  ASSERT_TRUE(DecodeReloadPlayerResponse({}, reload));
+  EXPECT_TRUE(reload.token.empty());
+}
+
 TEST(SabrMessages, DecodesStreamProtectionStatus)
 {
   Writer writer;
