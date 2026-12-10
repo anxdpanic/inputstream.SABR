@@ -210,8 +210,24 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   StartWithAudioTrack(playback.session.audioFormat);
   m_downloader->SetDisplaySize(m_displayWidth, m_displayHeight);
   m_downloader->SetMaxBandwidth(playback.maxBandwidth);
+  if (!playback.reloadUrl.empty())
+    m_downloader->SetReloader(MakeReloader(playback.reloadUrl));
   m_downloader->Start();
   return true;
+}
+
+/*! Reloads through the caller's reload address, logging each attempt. */
+player::Reloader CInputStream::MakeReloader(const std::string& reloadUrl)
+{
+  return [this, reloadUrl](ReloadReason reason, const std::string& token, ReloadInfo& info)
+  {
+    const bool reloaded = RequestReload(*m_transport, reloadUrl, reason, token, info);
+    kodi::Log(reloaded ? ADDON_LOG_INFO : ADDON_LOG_ERROR, "inputstream.sabr: reload (%s) %s",
+              reason == ReloadReason::REQUESTED ? "the server asked"
+                                                : "address expiring or failing",
+              reloaded ? "done" : "failed");
+    return reloaded;
+  };
 }
 
 /*! Whether Kodi can decode both streams; reports the first it can't. */

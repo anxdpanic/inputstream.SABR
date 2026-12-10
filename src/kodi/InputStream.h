@@ -82,6 +82,7 @@ private:
   bool IsAudioTrackStream(int streamid) const;
   void StartWithAudioTrack(const FormatId& format);
   static void LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond);
+  player::Reloader MakeReloader(const std::string& reloadUrl);
   /*! \brief Logs the error in English and shows the viewer its message in their language. */
   void ReportError(const Error& error);
 
