@@ -32,7 +32,10 @@ public:
   explicit CInputStream(const kodi::addon::IInstanceInfo& instance);
   ~CInputStream() override;
 
-  /*! \brief What this InputStream can do: it demuxes the streams itself and knows their length. */
+  /*!
+   * \brief What this InputStream can do: it demuxes the streams itself, knows their length, and can
+   *        seek and pause.
+   */
   void GetCapabilities(kodi::addon::InputstreamCapabilities& capabilities) override;
 
   /*! \brief Starts playing the SABR address and ListItem properties Kodi passes in. */
@@ -50,6 +53,12 @@ public:
 
   /*! \brief The next packet; an empty one while none has arrived, nullptr when playback ended. */
   DEMUX_PACKET* DemuxRead() override;
+
+  /*!
+   * \brief Moves playback to `time` (milliseconds): the download restarts there with nothing held.
+   * \param startpts Set to where packets will start, in Kodi's time base.
+   */
+  bool DemuxSeekTime(double time, bool backwards, double& startpts) override;
 
   int GetTotalTime() override;
   int GetTime() override { return static_cast<int>(m_lastPtsMs); }

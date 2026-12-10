@@ -57,7 +57,8 @@ CInputStream::~CInputStream()
 
 void CInputStream::GetCapabilities(kodi::addon::InputstreamCapabilities& capabilities)
 {
-  capabilities.SetMask(INPUTSTREAM_SUPPORTS_IDEMUX | INPUTSTREAM_SUPPORTS_IDISPLAYTIME);
+  capabilities.SetMask(INPUTSTREAM_SUPPORTS_IDEMUX | INPUTSTREAM_SUPPORTS_IDISPLAYTIME |
+                       INPUTSTREAM_SUPPORTS_SEEK | INPUTSTREAM_SUPPORTS_PAUSE);
 }
 
 bool CInputStream::Open(const kodi::addon::InputstreamProperty& props)
@@ -123,6 +124,17 @@ DEMUX_PACKET* CInputStream::DemuxRead()
         ReportError(m_downloader->Error());
       return nullptr;
   }
+}
+
+bool CInputStream::DemuxSeekTime(double time, bool backwards, double& startpts)
+{
+  if (!m_downloader)
+    return false;
+  const int64_t timeMs = static_cast<int64_t>(time);
+  m_downloader->Seek(timeMs);
+  m_lastPtsMs = timeMs;
+  startpts = static_cast<double>(timeMs) * 1000;
+  return true;
 }
 
 int CInputStream::GetTotalTime()
