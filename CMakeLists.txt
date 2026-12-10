@@ -31,6 +31,7 @@ set(CORE_SOURCES
   src/sabr/Session.cpp
   src/ump/PartParser.cpp
   src/util/Base64.cpp
+  src/util/Gzip.cpp
   src/util/PercentDecode.cpp
   src/webm/Cluster.cpp
   src/webm/Colour.cpp
@@ -66,6 +67,7 @@ set(CORE_HEADERS
   src/ump/PartParser.h
   src/ump/PartType.h
   src/util/Base64.h
+  src/util/Gzip.h
   src/util/PercentDecode.h
   src/webm/Cluster.h
   src/webm/Colour.h
@@ -78,7 +80,8 @@ add_library(sabr_core STATIC ${CORE_SOURCES} ${CORE_HEADERS})
 target_include_directories(sabr_core PUBLIC src)
 set_target_properties(sabr_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
-target_link_libraries(sabr_core PUBLIC Threads::Threads)
+find_package(ZLIB REQUIRED)
+target_link_libraries(sabr_core PUBLIC Threads::Threads ZLIB::ZLIB)
 
 if(BUILD_ADDON)
   # Kodi's AddonHelpers (through find_package(Kodi)) builds and packages the add-on. Kodi_DIR is the folder

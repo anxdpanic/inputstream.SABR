@@ -9,7 +9,7 @@ A Kodi install that ships its development files has everything the build needs:
 
 - `/usr/include/kodi` (the add-on headers) and `/usr/lib/kodi/cmake/KodiConfig.cmake` (Kodi's CMake helpers),
 - a C++17 compiler, CMake 3.10 or later, and Ninja or Make,
-- googletest (`libgtest-dev`) for the unit tests.
+- googletest (`libgtest-dev`) for the unit tests, and zlib (`zlib1g-dev`).
 
 On OSMC's Vero V these are all installed. `tools/vero-build.sh` drives the whole build from your PC over ssh:
 
