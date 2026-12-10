@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 inputstream.sabr
+"""Play a YouTube video through inputstream.sabr, for testing the add-on on a device.
+
+Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask an app client
+(signed out) for the video's player response, picks an AAC audio format and an H.264 (or AV1) video
+format, and plays the response's SABR address with the ListItem properties inputstream.sabr reads.
+What it chose is written to /tmp/sabr-play.json.
+
+Usage (on the device):
+  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1[,<max height>]]])"
+The client key is one of the YouTube add-on's player clients (default android).
+"""
+import json
+import sys
+
+import xbmc
+import xbmcaddon
+import xbmcgui
+
+_addon = xbmcaddon.Addon
+xbmcaddon.Addon = lambda addon_id=None: _addon(addon_id or 'plugin.video.youtube')
+sys.path.insert(0, xbmcaddon.Addon().getAddonInfo('path'))
+
+from resources.lib.youtube import innertube  # noqa: E402
+
+OUT = '/tmp/sabr-play.json'
+DEFAULT_MAX_HEIGHT = 1080
+
+
+def client_named(key):
+    """The YouTube add-on's player client with this key."""
+    return next(client for client in innertube.PLAYER_CLIENTS if client['key'] == key)
+
+
+def player_response(video_id, client):
+    """The client's signed-out player response for the video."""
+    body = innertube._player_body(video_id, innertube.new_cpn(), client)
+    return innertube.InnerTube()._post('player', body, client, use_auth=False)
+
+
+def ustreamer_config(response):
+    """The response's videoPlaybackUstreamerConfig (base64), or None."""
+    return (response.get('playerConfig', {}).get('mediaCommonConfig', {})
+            .get('mediaUstreamerRequestConfig', {}).get('videoPlaybackUstreamerConfig'))
+
+
+def pick_audio(formats):
+    """AAC audio, itag 140 when offered."""
+    aac = [f for f in formats if f.get('mimeType', '').startswith('audio/mp4')]
+    return next((f for f in aac if f['itag'] == 140), aac[0] if aac else None)
+
+
+def pick_video(formats, codec, max_height):
+    """The tallest MP4 video of the codec (avc1 or av01) up to max_height."""
+    videos = [f for f in formats if f.get('mimeType', '').startswith('video/mp4')
+              and codec in f.get('mimeType', '') and f.get('height', 0) <= max_height]
+    return max(videos, key=lambda f: (f.get('height', 0), f.get('bitrate', 0)), default=None)
+
+
+def format_id(fmt):
+    """itag:lastModified[:xtags], as inputstream.sabr reads a format."""
+    text = '%d:%s' % (fmt['itag'], fmt.get('lastModified', '0'))
+    return text + (':' + fmt['xtags'] if fmt.get('xtags') else '')
+
+
+def list_item(url, config, audio, video, client):
+    """A ListItem that plays the SABR address through inputstream.sabr."""
+    item = xbmcgui.ListItem(path=url)
+    item.setContentLookup(False)
+    item.setProperty('inputstream', 'inputstream.sabr')
+    properties = {
+        'ustreamer_config': config,
+        'audio_format': format_id(audio),
+        'video_format': format_id(video),
+        'client_name': str(client['id']),
+        'client_version': client['context']['clientVersion'],
+        'user_agent': client['ua'],
+    }
+    for name, value in properties.items():
+        item.setProperty('inputstream.sabr.' + name, value)
+    return item
+
+
+def write_summary(summary):
+    with open(OUT, 'w') as handle:
+        json.dump(summary, handle, indent=1)
+
+
+def main(args):
+    video_id = args[0] if args else 'b7mjp7MDx_w'
+    client = client_named(args[1] if len(args) > 1 else 'android')
+    codec = 'av01' if len(args) > 2 and args[2] == 'av1' else 'avc1'
+    response = player_response(video_id, client)
+    data = response.get('streamingData', {})
+    formats = data.get('adaptiveFormats', [])
+    url, config = data.get('serverAbrStreamingUrl'), ustreamer_config(response)
+    max_height = int(args[3]) if len(args) > 3 else DEFAULT_MAX_HEIGHT
+    audio, video = pick_audio(formats), pick_video(formats, codec, max_height)
+    summary = {'video': video_id, 'client': client['key'],
+               'status': response.get('playabilityStatus', {}).get('status'),
+               'sabr_url': bool(url), 'ustreamer_config': bool(config),
+               'audio': audio and format_id(audio), 'video_format': video and format_id(video),
+               'video_mime': video and video.get('mimeType')}
+    write_summary(summary)
+    if url and config and audio and video:
+        xbmc.Player().play(url, list_item(url, config, audio, video, client))
+
+
+main(sys.argv[1:])

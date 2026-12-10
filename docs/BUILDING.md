@@ -38,6 +38,21 @@ ninja -C build install
 `PACKAGE_ZIP=ON` makes `install` lay the add-on out as Kodi expects it in `addons/` (library and `addon.xml`
 in one folder) instead of spreading it over `/usr/lib/kodi` and `/usr/share/kodi`.
 
+### Trying a build
+
+`tools/play.py` plays a video through the installed add-on without any change to the YouTube add-on. It runs
+inside Kodi, borrows the installed plugin.video.youtube's InnerTube code to fetch a signed-out app client's
+player response, picks the formats, and plays the SABR address with the properties inputstream.sabr reads:
+
+```sh
+kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<video id>)"
+kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<video id>,android,av1,2160)"
+```
+
+The optional arguments are the YouTube add-on's player client (`android`, `ios` or `visionos`), the video codec
+(`avc1` or `av1`) and the tallest picture to pick. What it chose goes to `/tmp/sabr-play.json`; Kodi's
+JSON-RPC `Player.GetProperties` shows the time moving.
+
 ## Inside Kodi's own add-on build
 
 Like Kodi's other binary add-ons, it also builds through Kodi's `cmake/addons` project, which is how CI builds
