@@ -80,8 +80,9 @@ private:
   DEMUX_PACKET* StreamChangePacket();
   int AudioStreamId(size_t trackIndex) const;
   bool IsAudioTrackStream(int streamid) const;
-  void StartWithAudioTrack(const FormatId& format);
+  void StartWithAudioTrack(const FormatId& format, const std::vector<AudioTrack>& formats);
   static void LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond);
+  static void LogAudioQualitySwitch(const AudioTrack& format, uint64_t bytesPerSecond);
   player::Reloader MakeReloader(const std::string& reloadUrl);
   /*! \brief Logs the error in English and shows the viewer its message in their language. */
   void ReportError(const Error& error);
@@ -94,7 +95,8 @@ private:
   /*! The display's size, kept for a download started after Kodi gave it. */
   std::atomic<uint32_t> m_displayWidth{0};
   std::atomic<uint32_t> m_displayHeight{0};
-  /*! The caller's audio tracks, offered as streams STREAM_AUDIO, STREAM_AUDIO + 1, ... */
+  /*! The caller's audio tracks (each one's first format), offered as streams STREAM_AUDIO,
+   *  STREAM_AUDIO + 1, ... */
   std::vector<AudioTrack> m_audioTracks;
   /*! The stream id the playing audio's packets carry. */
   std::atomic<int> m_audioStreamId{demux::STREAM_AUDIO};

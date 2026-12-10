@@ -10,6 +10,7 @@
 #include "StreamInfo.h"
 #include "sabr/Properties.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 
@@ -101,10 +102,9 @@ bool CInputStream::OpenStream(int streamid)
   if (!IsAudioTrackStream(streamid) || streamid == m_audioStreamId || !m_downloader)
     return true;
   const AudioTrack& track = m_audioTracks[streamid - demux::STREAM_AUDIO];
-  kodi::Log(ADDON_LOG_INFO, "%sswitching audio to track %s (itag %d)", LOG_PREFIX, track.id.c_str(),
-            track.format.itag);
+  kodi::Log(ADDON_LOG_INFO, "%sswitching audio to track %s", LOG_PREFIX, track.id.c_str());
   m_audioStreamId = streamid;
-  m_downloader->SelectAudioTrack(track);
+  m_downloader->ChangeAudioTrack(track.id);
   return true;
 }
 
@@ -118,17 +118,20 @@ bool CInputStream::IsAudioTrackStream(int streamid) const
   return streamid >= demux::STREAM_AUDIO && streamid < AudioStreamId(m_audioTracks.size());
 }
 
-/*! The playing audio's stream is the track playback starts with, named to the server from the start. */
-void CInputStream::StartWithAudioTrack(const FormatId& format)
+/*! The playing audio's stream is the track of the format playback starts with, named to the server. */
+void CInputStream::StartWithAudioTrack(const FormatId& format,
+                                       const std::vector<AudioTrack>& formats)
 {
+  const auto start = std::find_if(formats.begin(), formats.end(), [&format](const AudioTrack& entry)
+                                  { return entry.format == format; });
+  if (start == formats.end())
+    return;
   for (size_t track = 0; track < m_audioTracks.size(); ++track)
   {
-    if (m_audioTracks[track].format != format)
-      continue;
-    m_audioStreamId = AudioStreamId(track);
-    m_downloader->SelectAudioTrack(m_audioTracks[track]);
-    return;
+    if (m_audioTracks[track].id == start->id)
+      m_audioStreamId = AudioStreamId(track);
   }
+  m_downloader->SelectAudioTrack(*start);
 }
 
 DEMUX_PACKET* CInputStream::DemuxRead()
@@ -179,6 +182,13 @@ void CInputStream::SetVideoResolution(unsigned int width,
   SetVideoResolution(width, height);
 }
 
+void CInputStream::LogAudioQualitySwitch(const AudioTrack& format, uint64_t bytesPerSecond)
+{
+  kodi::Log(ADDON_LOG_INFO, "%sswitching audio to itag %d (%u kbit/s) at %llu kbit/s estimated",
+            LOG_PREFIX, format.format.itag, format.bitrate / 1000,
+            static_cast<unsigned long long>(bytesPerSecond * 8 / 1000));
+}
+
 void CInputStream::LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond)
 {
   kodi::Log(ADDON_LOG_INFO, "%sswitching video to itag %d (%ux%u) at %llu kbit/s estimated",
@@ -206,8 +216,9 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   m_demuxer = std::make_unique<demux::Demuxer>();
   m_downloader = std::make_unique<player::Downloader>(*m_session, *m_demuxer);
   m_downloader->SetVideoCandidates(playback.videoCandidates, &CInputStream::LogQualitySwitch);
-  m_audioTracks = playback.audioTracks;
-  StartWithAudioTrack(playback.session.audioFormat);
+  m_audioTracks = DistinctTracks(playback.audioTracks);
+  m_downloader->SetAudioFormats(playback.audioTracks, &CInputStream::LogAudioQualitySwitch);
+  StartWithAudioTrack(playback.session.audioFormat, playback.audioTracks);
   m_downloader->SetDisplaySize(m_displayWidth, m_displayHeight);
   m_downloader->SetMaxBandwidth(playback.maxBandwidth);
   if (!playback.reloadUrl.empty())
