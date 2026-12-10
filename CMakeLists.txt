@@ -68,10 +68,12 @@ if(BUILD_ADDON)
   set(SABR_SOURCES
     src/kodi/Addon.cpp
     src/kodi/InputStream.cpp
+    src/kodi/KodiTransport.cpp
   )
 
   set(SABR_HEADERS
     src/kodi/InputStream.h
+    src/kodi/KodiTransport.h
   )
 
   set(DEPLIBS sabr_core)
