@@ -2,14 +2,16 @@
 # Copyright (C) 2026 inputstream.sabr
 """Play a YouTube video through inputstream.sabr, for testing the add-on on a device.
 
-Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask an app client
-(signed out) for the video's player response, picks an AAC audio format and an H.264 (or AV1) video
-format, and plays the response's SABR address with the ListItem properties inputstream.sabr reads.
+Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask a client
+(an app client signed out, or the TV client signed in) for the video's player response, picks an AAC
+audio format and an H.264 (or AV1) video format, and plays the response's SABR address with the ListItem
+properties inputstream.sabr reads.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
   kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1[,<max height>]]])"
-The client key is one of the YouTube add-on's player clients (default android).
+The client key is one of the YouTube add-on's player clients (default android), or tv for its TV client,
+signed in with the add-on's sign-in.
 """
 import json
 import sys
@@ -29,14 +31,14 @@ DEFAULT_MAX_HEIGHT = 1080
 
 
 def client_named(key):
-    """The YouTube add-on's player client with this key."""
-    return next(client for client in innertube.PLAYER_CLIENTS if client['key'] == key)
+    """The YouTube add-on's player client with this key: one of its playback clients, or its TV client."""
+    return next(client for client in innertube.PLAYER_CLIENTS + [innertube.TV] if client['key'] == key)
 
 
 def player_response(video_id, client):
-    """The client's signed-out player response for the video."""
+    """The client's player response for the video: signed in for the TV client, signed out otherwise."""
     body = innertube._player_body(video_id, innertube.new_cpn(), client)
-    return innertube.InnerTube()._post('player', body, client, use_auth=False)
+    return innertube.InnerTube()._post('player', body, client, use_auth=client is innertube.TV)
 
 
 def ustreamer_config(response):
@@ -101,7 +103,9 @@ def main(args):
                'status': response.get('playabilityStatus', {}).get('status'),
                'sabr_url': bool(url), 'ustreamer_config': bool(config),
                'audio': audio and format_id(audio), 'video_format': video and format_id(video),
-               'video_mime': video and video.get('mimeType')}
+               'video_mime': video and video.get('mimeType'),
+               'reason': response.get('playabilityStatus', {}).get('reason'),
+               'sabr_has_n': bool(url) and '&n=' in url}
     write_summary(summary)
     if url and config and audio and video:
         xbmc.Player().play(url, list_item(url, config, audio, video, client))
