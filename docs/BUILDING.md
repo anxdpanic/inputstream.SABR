@@ -1,0 +1,57 @@
+# Building inputstream.sabr
+
+inputstream.sabr is a Kodi binary add-on: a shared library plus `addon.xml`, built with CMake against Kodi's
+add-on development kit. It targets Kodi 21 (Omega), InputStream API 3.3.0.
+
+## On a Vero (or any Linux box running Kodi)
+
+A Kodi install that ships its development files has everything the build needs:
+
+- `/usr/include/kodi` (the add-on headers) and `/usr/lib/kodi/cmake/KodiConfig.cmake` (Kodi's CMake helpers),
+- a C++17 compiler, CMake 3.10 or later, and Ninja or Make,
+- googletest (`libgtest-dev`) for the unit tests.
+
+On OSMC's Vero V these are all installed. `tools/vero-build.sh` drives the whole build from your PC over ssh:
+
+```sh
+VERO=osmc@<device address> sh tools/vero-build.sh          # build, test, package
+VERO=osmc@<device address> sh tools/vero-build.sh install  # also install into ~/.kodi/addons
+```
+
+It copies the working tree (including changes not yet committed) to `~/inputstream.sabr/src` on the device,
+builds in `~/inputstream.sabr/build`, runs the unit tests, and leaves the packaged add-on in
+`~/inputstream.sabr/install/inputstream.sabr`. Set `VERO_KEY` when your key isn't `~/.ssh/id_rsa`.
+
+Kodi loads an add-on's library once, so restart Kodi after installing a new build. The first install also needs
+the add-on enabled (Settings > Add-ons > My add-ons > VideoPlayer InputStream).
+
+To build by hand on the device itself:
+
+```sh
+cmake -S . -B build -G Ninja -DKodi_DIR=/usr/lib/kodi/cmake -DPACKAGE_ZIP=ON -DBUILD_TESTING=ON \
+  -DCMAKE_INSTALL_PREFIX="$PWD/install"
+ninja -C build
+(cd build && ctest --output-on-failure)
+ninja -C build install
+```
+
+`PACKAGE_ZIP=ON` makes `install` lay the add-on out as Kodi expects it in `addons/` (library and `addon.xml`
+in one folder) instead of spreading it over `/usr/lib/kodi` and `/usr/share/kodi`.
+
+## Inside Kodi's own add-on build
+
+Like Kodi's other binary add-ons, it also builds through Kodi's `cmake/addons` project, which is how CI builds
+it. From a checkout of [xbmc/xbmc](https://github.com/xbmc/xbmc) at `21.3-Omega`:
+
+```sh
+mkdir -p addon-defs/inputstream.sabr
+echo "inputstream.sabr https://github.com/anxdpanic/inputstream.SABR main" > addon-defs/inputstream.sabr/inputstream.sabr.txt
+echo all > addon-defs/inputstream.sabr/platforms.txt
+cmake -S xbmc/cmake/addons -B build -DADDONS_TO_BUILD=inputstream.sabr \
+  -DADDONS_DEFINITION_DIR="$PWD/addon-defs" -DADDON_SRC_PREFIX="$PWD/.." -DPACKAGE_ZIP=ON \
+  -DCMAKE_INSTALL_PREFIX="$PWD/install"
+cmake --build build
+```
+
+`ADDON_SRC_PREFIX` points at the folder holding this checkout, so the local sources are built instead of the
+ones the definition file names. The checkout's folder must be named `inputstream.sabr`, the add-on's id.

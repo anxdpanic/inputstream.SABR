@@ -10,4 +10,8 @@ stream addresses. Kodi can't play those today. This repository is for making it 
 
 | Folder | Holds |
 |---|---|
+| `inputstream.sabr/` | the add-on's `addon.xml` template and resources |
+| `src/kodi/` | the Kodi InputStream instance and the add-on's entry point |
+| `tools/` | `vero-build.sh`: build, test and install on a Vero over ssh |
+| `docs/` | [BUILDING.md](docs/BUILDING.md): how to build, on a device and in Kodi's add-on build |
 | `research/` | findings so far and the scripts that probe YouTube from a device; see its README |

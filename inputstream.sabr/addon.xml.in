@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon
+  id="inputstream.sabr"
+  version="21.0.0"
+  name="InputStream SABR"
+  provider-name="anxdpanic">
+  <requires>@ADDON_DEPENDS@</requires>
+  <extension
+    point="kodi.inputstream"
+    name="sabr"
+    extension=""
+    tags="true"
+    listitemprops="ustreamer_config|audio_format|video_format|client_name|client_version|po_token|user_agent"
+    library_@PLATFORM@="@LIBRARY_FILENAME@"/>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Plays YouTube's server ABR (SABR) streams</summary>
+    <description lang="en_GB">An InputStream for YouTube videos offered only through SABR, YouTube's server-driven adaptive streaming. Another add-on hands it the stream address and the formats to play.</description>
+    <platform>@PLATFORM@</platform>
+    <license>GPL-2.0-or-later</license>
+    <source>https://github.com/anxdpanic/inputstream.SABR</source>
+  </extension>
+</addon>
