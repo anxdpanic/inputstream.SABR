@@ -52,8 +52,9 @@ kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<vid
 ```
 
 The optional arguments are the YouTube add-on's player client (`android`, `ios`, `visionos`, or `tv` signed
-in), the video codec (`avc1`, `av1` or `vp9`, or `av1hdr` or `vp9hdr` for HDR) and the tallest picture to
-offer. What it chose goes to `/tmp/sabr-play.json`; Kodi's JSON-RPC `Player.GetProperties` shows the time
+in), the video codec (`avc1`, `av1` or `vp9`, or `av1hdr` or `vp9hdr` for HDR), the tallest picture to
+offer, and a bandwidth cap in kbit/s; with a cap, playback starts at the tallest format, so the cap makes the
+add-on switch down. What it chose goes to `/tmp/sabr-play.json`; Kodi's JSON-RPC `Player.GetProperties` shows the time
 moving, the video height as the quality changes, and the audio streams and subtitles offered. Each quality
 switch is logged (`switching video to itag ...`) when Kodi's debug log is on.
 

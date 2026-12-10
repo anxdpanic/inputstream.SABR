@@ -31,6 +31,7 @@ and pass these properties:
 | `inputstream.sabr.client_version` | yes | that client's version |
 | `inputstream.sabr.video_formats` | no | video formats to adapt among, comma-separated, each `itag:lastModified[:xtags]\|bitrate\|width\|height`, including `video_format` (the one playback starts with); one codec family |
 | `inputstream.sabr.audio_tracks` | no | one format per audio track, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name`: YouTube's `audioTrack.id`, its language, flags any of `d` (default), `o` (original), `u` (dubbed), and the display name percent-encoded; including `audio_format` (the track playback starts with); one codec |
+| `inputstream.sabr.max_bandwidth` | no | the most bandwidth the quality choice may use, bits per second, to limit data use |
 | `inputstream.sabr.po_token` | no | a PO token, base64 |
 | `inputstream.sabr.user_agent` | no | the User-Agent to send; use the client's own |
 
