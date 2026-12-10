@@ -29,8 +29,10 @@ struct QualityInputs
 /*!
  * \brief Picks the video format to play next, as an index into `candidates`.
  *
- * The pick is the highest-bitrate candidate that fits 80 % of the bandwidth estimate and the display's
- * height (or, when none fits, the lowest-bitrate one that fits the display). Switching down happens at once;
+ * The pick is the tallest candidate that fits 80 % of the bandwidth estimate and the display's height,
+ * and of several that tall, the lowest bitrate: candidates can be of different codecs, and at one height
+ * the more efficient codec needs less. The current format stays when it is that tall and fits. When none
+ * fits, the pick is the lowest-bitrate one that fits the display. Switching down happens at once;
  * switching up only with at least UP_SWITCH_BUFFER_MS held, so a short burst of speed doesn't cause a
  * switch the buffer can't carry. Without an estimate the current format stays, unless it's taller than the
  * display.

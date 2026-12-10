@@ -81,3 +81,31 @@ TEST(PlayerQualityChooser, KeepsTheIndexWithoutCandidates)
 {
   EXPECT_EQ(ChooseVideo({}, 0, Inputs(100, 0, 0)), 0u);
 }
+
+namespace
+{
+// H.264 and VP9 formats together: at one height VP9 needs less.
+const std::vector<VideoCandidate> MIXED{
+    {{136, 1, ""}, 2500000, 1280, 720},  {{247, 1, ""}, 1500000, 1280, 720},
+    {{137, 1, ""}, 5000000, 1920, 1080}, {{248, 1, ""}, 3000000, 1920, 1080},
+    {{271, 1, ""}, 9000000, 2560, 1440},
+};
+} // namespace
+
+TEST(PlayerQualityChooser, PicksTheCheapestOfTheTallestThatFits)
+{
+  // 80 % of 8 Mbit/s is 6.4: both 1080p formats fit, VP9's for less; 1440p doesn't.
+  EXPECT_EQ(ChooseVideo(MIXED, 0, Inputs(8, 0, 30000)), 3u);
+  // 80 % of 5 is 4: only VP9's 1080p fits.
+  EXPECT_EQ(ChooseVideo(MIXED, 0, Inputs(5, 0, 30000)), 3u);
+}
+
+TEST(PlayerQualityChooser, StaysWithAFormatAsTallThatFits)
+{
+  EXPECT_EQ(ChooseVideo(MIXED, 2, Inputs(8, 0, 30000)), 2u);
+}
+
+TEST(PlayerQualityChooser, MovesAtOnceToAsTallACheaperFormat)
+{
+  EXPECT_EQ(ChooseVideo(MIXED, 2, Inputs(5, 0, 0)), 3u);
+}

@@ -12,17 +12,21 @@ namespace sabr::player
 namespace
 {
 
-// The share of the estimated bandwidth a format's bitrate may use, leaving room for audio and variation.
-constexpr double BANDWIDTH_SHARE = 0.8;
+// The share of the estimated bandwidth video may use, leaving room for audio and variation.
+constexpr double VIDEO_SHARE = 0.8;
 constexpr uint64_t BITS_PER_BYTE = 8;
 constexpr size_t NONE = static_cast<size_t>(-1);
+
+double Budget(const QualityInputs& inputs, double share)
+{
+  return static_cast<double>(inputs.bytesPerSecond * BITS_PER_BYTE) * share;
+}
 
 bool FitsDisplay(const VideoCandidate& candidate, uint32_t maxHeight)
 {
   return maxHeight == 0 || candidate.height <= maxHeight;
 }
 
-/*! The lowest-bitrate candidate, among those that fit the display when `mustFit`; NONE when none do. */
 size_t Lowest(const std::vector<VideoCandidate>& candidates, uint32_t maxHeight, bool mustFit)
 {
   size_t best = NONE;
@@ -35,33 +39,39 @@ size_t Lowest(const std::vector<VideoCandidate>& candidates, uint32_t maxHeight,
   return best;
 }
 
-/*! The lowest-bitrate candidate that fits the display, or the lowest-bitrate one of all. */
 size_t Smallest(const std::vector<VideoCandidate>& candidates, uint32_t maxHeight)
 {
   const size_t fitting = Lowest(candidates, maxHeight, true);
   return fitting != NONE ? fitting : Lowest(candidates, maxHeight, false);
 }
 
-/*! The highest-bitrate candidate within the budget and the display, or NONE. */
-size_t Largest(const std::vector<VideoCandidate>& candidates, uint32_t maxHeight, double budget)
+/*! Whether `a` beats `b`: taller, or as tall for less. */
+bool Better(const VideoCandidate& a, const VideoCandidate& b)
+{
+  return a.height > b.height || (a.height == b.height && a.bitrate < b.bitrate);
+}
+
+bool Fits(const VideoCandidate& candidate, const QualityInputs& inputs)
+{
+  return FitsDisplay(candidate, inputs.maxHeight) &&
+         candidate.bitrate <= Budget(inputs, VIDEO_SHARE);
+}
+
+size_t Best(const std::vector<VideoCandidate>& candidates, const QualityInputs& inputs)
 {
   size_t best = NONE;
   for (size_t i = 0; i < candidates.size(); ++i)
   {
-    const bool fits = FitsDisplay(candidates[i], maxHeight) && candidates[i].bitrate <= budget;
-    if (fits && (best == NONE || candidates[i].bitrate > candidates[best].bitrate))
+    if (Fits(candidates[i], inputs) && (best == NONE || Better(candidates[i], candidates[best])))
       best = i;
   }
   return best;
 }
 
-/*! The candidate the estimate and display allow, before the up-switch rule. */
 size_t Target(const std::vector<VideoCandidate>& candidates, const QualityInputs& inputs)
 {
-  const double budget =
-      static_cast<double>(inputs.bytesPerSecond * BITS_PER_BYTE) * BANDWIDTH_SHARE;
-  const size_t largest = Largest(candidates, inputs.maxHeight, budget);
-  return largest != NONE ? largest : Smallest(candidates, inputs.maxHeight);
+  const size_t best = Best(candidates, inputs);
+  return best != NONE ? best : Smallest(candidates, inputs.maxHeight);
 }
 
 } // namespace
@@ -72,11 +82,16 @@ size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
 {
   if (candidates.empty() || current >= candidates.size())
     return current;
-  const bool currentFits = FitsDisplay(candidates[current], inputs.maxHeight);
+  const VideoCandidate& playing = candidates[current];
+  const bool currentFits = FitsDisplay(playing, inputs.maxHeight);
   if (inputs.bytesPerSecond == 0)
     return currentFits ? current : Smallest(candidates, inputs.maxHeight);
   const size_t target = Target(candidates, inputs);
-  const bool up = candidates[target].bitrate > candidates[current].bitrate;
+  const VideoCandidate& next = candidates[target];
+  if (next.height == playing.height && Fits(playing, inputs))
+    return current;
+  const bool up = next.height > playing.height ||
+                  (next.height == playing.height && next.bitrate > playing.bitrate);
   if (up && currentFits && inputs.bufferedAheadMs < UP_SWITCH_BUFFER_MS)
     return current;
   return target;
