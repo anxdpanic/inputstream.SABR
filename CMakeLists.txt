@@ -88,6 +88,10 @@ add_library(sabr_core STATIC ${CORE_SOURCES} ${CORE_HEADERS})
 target_include_directories(sabr_core PUBLIC src)
 set_target_properties(sabr_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 find_package(Threads REQUIRED)
+# Windows has no system zlib: depends/windows builds it, and the add-on links it in statically.
+if(WIN32)
+  set(ZLIB_USE_STATIC_LIBS ON)
+endif()
 find_package(ZLIB REQUIRED)
 target_link_libraries(sabr_core PUBLIC Threads::Threads ZLIB::ZLIB)
 
