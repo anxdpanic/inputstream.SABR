@@ -27,6 +27,7 @@ set(CORE_SOURCES
   src/sabr/FormatState.cpp
   src/sabr/Messages.cpp
   src/sabr/Properties.cpp
+  src/sabr/Reload.cpp
   src/sabr/Request.cpp
   src/sabr/Session.cpp
   src/ump/PartParser.cpp
@@ -62,6 +63,7 @@ set(CORE_HEADERS
   src/sabr/FormatState.h
   src/sabr/Messages.h
   src/sabr/Properties.h
+  src/sabr/Reload.h
   src/sabr/Request.h
   src/sabr/SegmentSink.h
   src/sabr/Session.h
