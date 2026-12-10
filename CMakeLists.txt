@@ -21,6 +21,7 @@ set(CORE_SOURCES
   src/sabr/Request.cpp
   src/sabr/Session.cpp
   src/ump/PartParser.cpp
+  src/util/Base64.cpp
 )
 
 set(CORE_HEADERS
@@ -39,6 +40,7 @@ set(CORE_HEADERS
   src/sabr/Session.h
   src/ump/PartParser.h
   src/ump/PartType.h
+  src/util/Base64.h
 )
 
 add_library(sabr_core STATIC ${CORE_SOURCES} ${CORE_HEADERS})
