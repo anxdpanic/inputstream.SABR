@@ -40,11 +40,12 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 | `sabr/Session` | one request at a time: build it, send it, read the reply, reassemble segments, keep the cookie, contexts, redirect, backoff and readahead target |
 | `sabr/Properties` | turn the caller's ListItem properties into the session's configuration |
 | `player/Downloader` | run the session on its own thread, ahead of playback by the server's readahead target, with retries |
-| `media/Track` | what a container parser reports, whatever the container: the track, and each sample's times and place |
-| `mp4/Boxes`, `InitSegment`, `Fragment` | fragmented MP4: box walking, the track's codec and extradata, each sample's times and bytes |
-| `webm/Ebml`, `InitSegment`, `Cluster` | WebM: EBML element walking, the track from Tracks, each block's time and bytes from the Clusters |
+| `media/Track` | what a container parser reports, whatever the container: the track (with its colour description), and each sample's times and place |
+| `media/CodecProfile` | a codec's profile from its configuration bytes: avcC, av1C, or VP9's CodecPrivate features |
+| `mp4/Boxes`, `InitSegment`, `Fragment`, `Colour` | fragmented MP4: box walking, the track's codec and extradata, each sample's times and bytes |
+| `webm/Ebml`, `InitSegment`, `Cluster`, `Colour` | WebM: EBML element walking, the track from Tracks, each block's time and bytes from the Clusters |
 | `demux/TrackBuffer`, `Demuxer` | packets per stream in microseconds; hand them out in decode order across audio and video |
-| `kodi/InputStream`, `KodiTransport`, `Addon` | Kodi's InputStream API, HTTP through Kodi, the add-on entry point |
+| `kodi/InputStream`, `StreamInfo`, `KodiTransport`, `ErrorMessage`, `Addon` | Kodi's InputStream API, describing streams to Kodi, HTTP through Kodi, translated error messages, the add-on entry point |
 
 ## One request
 
@@ -95,10 +96,28 @@ header):
 Packets go to Kodi in decode order across both streams, each only once the other stream has a later packet
 queued (or has ended), so audio and video stay interleaved.
 
+## Colour and HDR
+
+Each video stream's init segment also says how its sample values map to colours, and Kodi passes that to the
+decoder and the display (on Amlogic devices, on to the video driver that signals HDR over HDMI):
+
+- **The code points:** matrix, primaries and transfer, as ISO/IEC 23001-8 numbers (BT.2020 with PQ is 9, 9 and
+  16), and the range. WebM keeps them in the track's Colour element; MP4 in the sample entry's `colr` box (nclx).
+  Kodi's colour enums use the same numbers, so they pass straight through.
+- **The mastering display** (SMPTE ST 2086): WebM's MasteringMetadata (floats) or MP4's `mdcv` (fixed point, its
+  primaries in green, blue, red order).
+- **Content light levels** (MaxCLL, MaxFALL): WebM's Colour element or MP4's `clli`.
+- **The codec profile:** H.264's profile_idc from `avcC`, AV1's seq_profile from `av1C`, VP9's from WebM's
+  CodecPrivate features (profile 2 is 10-bit). Kodi's hardware decoders use it to decide what they can play.
+
+YouTube's HDR formats are VP9 profile 2 in WebM (`vp9.2`) and 10-bit AV1 in MP4, both BT.2020 with PQ (HDR10)
+and both carrying a mastering display and content light levels.
+
 ## Limits of this version
 
 - Codecs: H.264, AV1 and VP9 video; AAC, E-AC-3 and Opus audio. WebM blocks with lacing are refused (YouTube
-  doesn't lace). HDR colour information isn't passed to Kodi yet.
+  doesn't lace). HDR10 is described to Kodi; HLG would pass through the same way but is untested, and Dolby
+  Vision and HDR10+ dynamic metadata aren't handled.
 - VOD only: live streams' SABR (live metadata, sequence-based requests) isn't handled.
 - One audio and one video format for the whole playback; no switching between qualities.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require

@@ -46,11 +46,12 @@ player response, picks the formats, and plays the SABR address with the properti
 
 ```sh
 kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<video id>)"
-kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<video id>,android,av1,2160)"
+kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<video id>,android,vp9hdr,2160)"
 ```
 
-The optional arguments are the YouTube add-on's player client (`android`, `ios` or `visionos`), the video codec
-(`avc1` or `av1`) and the tallest picture to pick. What it chose goes to `/tmp/sabr-play.json`; Kodi's
+The optional arguments are the YouTube add-on's player client (`android`, `ios`, `visionos`, or `tv` signed
+in), the video codec (`avc1`, `av1` or `vp9`, or `av1hdr` or `vp9hdr` for HDR) and the tallest picture to
+pick. What it chose goes to `/tmp/sabr-play.json`; Kodi's
 JSON-RPC `Player.GetProperties` shows the time moving.
 
 ## Inside Kodi's own add-on build
