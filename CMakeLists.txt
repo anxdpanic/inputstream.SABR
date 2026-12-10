@@ -31,6 +31,7 @@ set(CORE_SOURCES
   src/sabr/Reload.cpp
   src/sabr/Request.cpp
   src/sabr/Session.cpp
+  src/sabr/StreamFormats.cpp
   src/ump/PartParser.cpp
   src/util/Base64.cpp
   src/util/Gzip.cpp
@@ -69,6 +70,7 @@ set(CORE_HEADERS
   src/sabr/Request.h
   src/sabr/SegmentSink.h
   src/sabr/Session.h
+  src/sabr/StreamFormats.h
   src/ump/PartParser.h
   src/ump/PartType.h
   src/util/Base64.h

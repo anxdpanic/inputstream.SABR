@@ -13,6 +13,7 @@
 #include "Reload.h"
 #include "Request.h"
 #include "SegmentSink.h"
+#include "StreamFormats.h"
 #include "net/Transport.h"
 #include "ump/PartParser.h"
 
@@ -118,7 +119,7 @@ public:
   void SelectAudioFormat(const FormatId& format, const std::string& trackId);
 
   /*! \brief The video format playing, or being switched to. */
-  const FormatId& VideoFormat() const { return m_video.Id(); }
+  const FormatId& VideoFormat() const { return m_video.Current().Id(); }
 
   /*!
    * \brief Goes on with a fresh player response's address and ustreamer config (and PO token, when it
@@ -156,8 +157,8 @@ public:
   /*! \brief Why playback stopped, after Fetch() returned false. */
   const sabr::Error& Error() const { return m_error; }
 
-  const FormatState& Audio() const { return m_audio; }
-  const FormatState& Video() const { return m_video; }
+  const FormatState& Audio() const { return m_audio.Current(); }
+  const FormatState& Video() const { return m_video.Current(); }
 
 private:
   struct PendingSegment
@@ -172,8 +173,6 @@ private:
   void KeepPartialSegments();
   PendingSegment ResumeOrStart(const MediaHeader& header);
   int64_t RequestTimeMs() const;
-  int64_t VideoHeldEndMs() const;
-  bool VideoHeld() const;
   std::vector<FormatId> InitializedFormats() const;
   std::string RequestUrl();
   FetchResult ReadReply(net::ResponseStream& reply, SegmentSink& sink);
@@ -197,6 +196,7 @@ private:
   static bool Uncompress(PendingSegment& segment);
   FormatState* FindFormat(int32_t itag);
   SegmentKind KindOf(const FormatState* format) const;
+  StreamFormats& StreamFor(const FormatState* format);
   bool Fail(ErrorKind kind, const std::string& detail = "");
 
   SessionConfig m_config;
@@ -213,12 +213,8 @@ private:
   int32_t m_stickyResolution = 0;
   std::string m_audioTrackId;
   int m_requestNumber = 0;
-  FormatState m_audio;
-  FormatState m_video;
-  /*! The video format being switched away from, until the new one's first segment arrives. */
-  std::optional<FormatState> m_retiringVideo;
-  /*! Where the switch began: the old format's held end. */
-  int64_t m_switchStartMs = 0;
+  StreamFormats m_audio;
+  StreamFormats m_video;
   ContextStore m_contexts;
   std::vector<uint8_t> m_playbackCookie;
   NextRequestPolicy m_policy;

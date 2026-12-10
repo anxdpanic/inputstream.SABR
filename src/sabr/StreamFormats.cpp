@@ -1,0 +1,63 @@
+/*
+ *  Copyright (C) 2026 inputstream.sabr
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSE for more information.
+ */
+
+#include "StreamFormats.h"
+
+namespace sabr
+{
+
+void StreamFormats::SwitchTo(const FormatId& format, int64_t playerTimeMs)
+{
+  if (format == m_current.Id())
+    return;
+  m_switchStartMs = Held() ? HeldEndMs() : playerTimeMs;
+  if (m_current.Initialized())
+    m_retiring = m_current;
+  m_current = FormatState(format);
+}
+
+void StreamFormats::Replace(const FormatId& format)
+{
+  if (format == m_current.Id())
+    return;
+  m_current = FormatState(format);
+  m_retiring.reset();
+}
+
+void StreamFormats::ClearBuffered()
+{
+  m_current.ClearBuffered();
+  m_retiring.reset();
+}
+
+bool StreamFormats::Held() const
+{
+  return m_current.HasBuffered() || (m_retiring && m_retiring->HasBuffered());
+}
+
+int64_t StreamFormats::HeldEndMs() const
+{
+  return m_current.HasBuffered() ? m_current.BufferedEndMs() : m_retiring->BufferedEndMs();
+}
+
+void StreamFormats::AddBufferedRanges(std::vector<BufferedRange>& ranges) const
+{
+  if (m_current.HasBuffered())
+    ranges.push_back(m_current.Buffered());
+  // While switching, the old format's run is reported whatever it holds.
+  if (m_retiring)
+    ranges.push_back(m_retiring->Buffered());
+}
+
+void StreamFormats::AddInitializedFormats(std::vector<FormatId>& formats) const
+{
+  if (m_current.Initialized())
+    formats.push_back(m_current.Id());
+  if (m_retiring)
+    formats.push_back(m_retiring->Id());
+}
+
+} // namespace sabr

@@ -72,21 +72,14 @@ void Session::SetClientState(uint64_t bandwidthEstimate,
 
 void Session::SelectVideoFormat(const FormatId& format)
 {
-  if (format == m_video.Id())
-    return;
-  m_switchStartMs = VideoHeld() ? VideoHeldEndMs() : m_playerTimeMs.load();
-  if (m_video.Initialized())
-    m_retiringVideo = m_video;
-  m_video = FormatState(format);
+  m_video.SwitchTo(format, m_playerTimeMs);
   m_config.videoFormat = format;
 }
 
 void Session::SelectAudioFormat(const FormatId& format, const std::string& trackId)
 {
   m_audioTrackId = trackId;
-  if (format == m_audio.Id())
-    return;
-  m_audio = FormatState(format);
+  m_audio.Replace(format);
   m_config.audioFormat = format;
 }
 
@@ -94,7 +87,6 @@ void Session::Seek(int64_t timeMs)
 {
   m_audio.ClearBuffered();
   m_video.ClearBuffered();
-  m_retiringVideo.reset();
   m_partials.clear();
   m_playerTimeMs = timeMs;
   m_aborted = false;
@@ -102,42 +94,37 @@ void Session::Seek(int64_t timeMs)
 
 bool Session::Finished() const
 {
-  return m_audio.Finished() && m_video.Finished();
+  return m_audio.Current().Finished() && m_video.Current().Finished();
 }
 
 int64_t Session::BufferedEndMs() const
 {
   if (Finished())
     return DurationMs();
-  if (!m_audio.HasBuffered() || !VideoHeld())
+  if (!m_audio.Held() || !m_video.Held())
     return 0;
-  return std::min(m_audio.Finished() ? INT64_MAX : m_audio.BufferedEndMs(),
-                  m_video.Finished() ? INT64_MAX : VideoHeldEndMs());
-}
-
-bool Session::VideoHeld() const
-{
-  return m_video.HasBuffered() || (m_retiringVideo && m_retiringVideo->HasBuffered());
-}
-
-/*! Where video is held to: the current format's run, or during a switch the old format's. */
-int64_t Session::VideoHeldEndMs() const
-{
-  return m_video.HasBuffered() ? m_video.BufferedEndMs() : m_retiringVideo->BufferedEndMs();
+  return std::min(m_audio.Current().Finished() ? INT64_MAX : m_audio.HeldEndMs(),
+                  m_video.Current().Finished() ? INT64_MAX : m_video.HeldEndMs());
 }
 
 /*! The player time to send: during a switch, no earlier than where the old format is held to. */
 int64_t Session::RequestTimeMs() const
 {
-  if (m_retiringVideo && !m_video.HasBuffered())
-    return std::max(m_playerTimeMs.load(), m_switchStartMs);
-  return m_playerTimeMs;
+  int64_t timeMs = m_playerTimeMs;
+  for (const StreamFormats* stream : {&m_audio, &m_video})
+  {
+    if (stream->Switching())
+      timeMs = std::max(timeMs, stream->SwitchStartMs());
+  }
+  return timeMs;
 }
 
 int64_t Session::DurationMs() const
 {
-  return std::max(m_audio.HasMetadata() ? m_audio.EndTimeMs() : 0,
-                  m_video.HasMetadata() ? m_video.EndTimeMs() : 0);
+  const FormatState& audio = m_audio.Current();
+  const FormatState& video = m_video.Current();
+  return std::max(audio.HasMetadata() ? audio.EndTimeMs() : 0,
+                  video.HasMetadata() ? video.EndTimeMs() : 0);
 }
 
 int32_t Session::TargetReadaheadMs() const
@@ -175,13 +162,8 @@ AbrRequest Session::BuildRequest() const
 std::vector<BufferedRange> Session::BufferedRanges() const
 {
   std::vector<BufferedRange> ranges;
-  for (const FormatState* format : {&m_audio, &m_video})
-  {
-    if (format->HasBuffered())
-      ranges.push_back(format->Buffered());
-  }
-  if (m_retiringVideo)
-    ranges.push_back(m_retiringVideo->Buffered());
+  m_audio.AddBufferedRanges(ranges);
+  m_video.AddBufferedRanges(ranges);
   return ranges;
 }
 
@@ -240,13 +222,8 @@ Session::PendingSegment Session::ResumeOrStart(const MediaHeader& header)
 std::vector<FormatId> Session::InitializedFormats() const
 {
   std::vector<FormatId> formats;
-  for (const FormatState* format : {&m_audio, &m_video})
-  {
-    if (format->Initialized())
-      formats.push_back(format->Id());
-  }
-  if (m_retiringVideo)
-    formats.push_back(m_retiringVideo->Id());
+  m_audio.AddInitializedFormats(formats);
+  m_video.AddInitializedFormats(formats);
   return formats;
 }
 
@@ -393,8 +370,7 @@ void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
   }
   if (!format->AddSegment(header))
     return;
-  if (format == &m_video)
-    m_retiringVideo.reset();
+  StreamFor(format).EndSwitch();
   sink.OnMediaSegment(KindOf(format), format->Id(), header, segment.data);
 }
 
@@ -502,16 +478,21 @@ bool Session::OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload)
 
 SegmentKind Session::KindOf(const FormatState* format) const
 {
-  return format == &m_audio ? SegmentKind::AUDIO : SegmentKind::VIDEO;
+  return format == &m_audio.Current() ? SegmentKind::AUDIO : SegmentKind::VIDEO;
 }
 
 FormatState* Session::FindFormat(int32_t itag)
 {
-  if (m_audio.Matches(itag))
-    return &m_audio;
-  if (m_video.Matches(itag))
-    return &m_video;
+  if (m_audio.Current().Matches(itag))
+    return &m_audio.Current();
+  if (m_video.Current().Matches(itag))
+    return &m_video.Current();
   return nullptr;
+}
+
+StreamFormats& Session::StreamFor(const FormatState* format)
+{
+  return format == &m_audio.Current() ? m_audio : m_video;
 }
 
 bool Session::Fail(ErrorKind kind, const std::string& detail)
