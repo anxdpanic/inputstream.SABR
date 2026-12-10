@@ -6,6 +6,7 @@
 
 #include "InputStream.h"
 
+#include "ErrorMessage.h"
 #include "sabr/Properties.h"
 
 #include <chrono>
@@ -199,9 +200,8 @@ DEMUX_PACKET* CInputStream::ToDemuxPacket(const demux::Packet& packet)
 
 void CInputStream::ReportError(const Error& error)
 {
-  const std::string message = Describe(error);
-  kodi::Log(ADDON_LOG_ERROR, "%s%s", LOG_PREFIX, message.c_str());
-  kodi::QueueNotification(QUEUE_ERROR, "InputStream SABR", message);
+  kodi::Log(ADDON_LOG_ERROR, "%s%s", LOG_PREFIX, Describe(error).c_str());
+  kodi::QueueNotification(QUEUE_ERROR, kodi::addon::GetAddonInfo("name"), LocalizedMessage(error));
 }
 
 } // namespace sabr

@@ -18,3 +18,69 @@ msgstr ""
 msgctxt "Addon Description"
 msgid "An InputStream for YouTube videos offered only through SABR, YouTube's server-driven adaptive streaming. Another add-on hands it the stream address and the formats to play."
 msgstr ""
+
+# Messages shown when playback fails. %s is a detail kept in English: a property name, a protocol part,
+# YouTube's error type and code, or a segment and itag.
+
+#. The add-on that started playback gave no stream address
+msgctxt "#30000"
+msgid "The add-on playing this video gave no stream address"
+msgstr ""
+
+#. %s is the name of a ListItem property, e.g. inputstream.sabr.video_format
+msgctxt "#30001"
+msgid "The add-on playing this video didn't set %s"
+msgstr ""
+
+#. %s is the name of a ListItem property, e.g. inputstream.sabr.video_format
+msgctxt "#30002"
+msgid "The add-on playing this video set %s to a value that can't be used"
+msgstr ""
+
+msgctxt "#30003"
+msgid "YouTube's stream couldn't be reached"
+msgstr ""
+
+msgctxt "#30004"
+msgid "YouTube's stream was cut off"
+msgstr ""
+
+#. %s names the part of YouTube's reply, e.g. media header
+msgctxt "#30005"
+msgid "YouTube sent something that couldn't be read (%s)"
+msgstr ""
+
+msgctxt "#30006"
+msgid "YouTube sent compressed video, which isn't supported"
+msgstr ""
+
+#. %s is YouTube's error type and code, e.g. sabr.malformed_config (1)
+msgctxt "#30007"
+msgid "YouTube refused the stream: %s"
+msgstr ""
+
+#. A PO token is a proof of a genuine YouTube client that YouTube asks for; keep the term
+msgctxt "#30008"
+msgid "YouTube wants a PO token for this stream"
+msgstr ""
+
+msgctxt "#30009"
+msgid "YouTube wants the video opened again"
+msgstr ""
+
+#. %s names the segment, e.g. segment 3 of itag 137
+msgctxt "#30010"
+msgid "Part of the video couldn't be read (%s)"
+msgstr ""
+
+msgctxt "#30011"
+msgid "The video didn't start in time"
+msgstr ""
+
+msgctxt "#30012"
+msgid "The video's format isn't supported"
+msgstr ""
+
+msgctxt "#30013"
+msgid "The audio's format isn't supported"
+msgstr ""
