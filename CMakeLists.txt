@@ -27,6 +27,7 @@ set(CORE_SOURCES
   src/sabr/Session.cpp
   src/ump/PartParser.cpp
   src/util/Base64.cpp
+  src/webm/Cluster.cpp
   src/webm/Ebml.cpp
   src/webm/InitSegment.cpp
 )
@@ -55,6 +56,7 @@ set(CORE_HEADERS
   src/ump/PartParser.h
   src/ump/PartType.h
   src/util/Base64.h
+  src/webm/Cluster.h
   src/webm/Ebml.h
   src/webm/Ids.h
   src/webm/InitSegment.h

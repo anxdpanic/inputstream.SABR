@@ -20,6 +20,7 @@ set(TEST_SOURCES
   sabr/SessionTest.cpp
   ump/PartParserTest.cpp
   util/Base64Test.cpp
+  webm/ClusterTest.cpp
   webm/EbmlTest.cpp
   webm/InitSegmentTest.cpp
 )
