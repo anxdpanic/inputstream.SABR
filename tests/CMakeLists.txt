@@ -8,6 +8,7 @@ set(TEST_SOURCES
   mp4/BoxesTest.cpp
   mp4/FragmentTest.cpp
   mp4/InitSegmentTest.cpp
+  player/DownloaderTest.cpp
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
   sabr/ContextStoreTest.cpp
