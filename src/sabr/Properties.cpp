@@ -81,6 +81,17 @@ bool ParseAudioTrack(const std::string& text, AudioTrack& track)
   return true;
 }
 
+/*! The optional bandwidth cap, a number of bits per second. */
+bool ReadMaxBandwidth(const std::map<std::string, std::string>& properties,
+                      uint64_t& maxBandwidth,
+                      Error& error)
+{
+  const std::string* found = Find(properties, "max_bandwidth");
+  if (!found || ParseNumber(*found, maxBandwidth))
+    return true;
+  return PropertyError(ErrorKind::PROPERTY_MALFORMED, "max_bandwidth", error);
+}
+
 bool HasTrack(const std::vector<AudioTrack>& tracks, const FormatId& format)
 {
   return std::any_of(tracks.begin(), tracks.end(),
@@ -240,7 +251,8 @@ bool ReadProperties(const std::string& url,
       !ReadClient(properties, out.session.client, error) ||
       !ReadOptionalBase64(properties, "po_token", out.session.poToken, error) ||
       !ReadVideoCandidates(properties, out.session.videoFormat, out.videoCandidates, error) ||
-      !ReadAudioTracks(properties, out.session.audioFormat, out.audioTracks, error))
+      !ReadAudioTracks(properties, out.session.audioFormat, out.audioTracks, error) ||
+      !ReadMaxBandwidth(properties, out.maxBandwidth, error))
     return false;
   if (const std::string* agent = Find(properties, "user_agent"))
     out.userAgent = *agent;

@@ -45,6 +45,8 @@ struct PlaybackProperties
   std::string userAgent;
   /*! The video formats to choose among; empty when the caller passed only one. */
   std::vector<VideoCandidate> videoCandidates;
+  /*! The most bandwidth the quality choice may use, in bits per second; 0 for no limit. */
+  uint64_t maxBandwidth = 0;
   /*! The audio tracks to offer; empty when the caller passed only one audio format. */
   std::vector<AudioTrack> audioTracks;
 };
@@ -59,6 +61,7 @@ struct PlaybackProperties
  * | `audio_tracks` | audio tracks, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name`, flags any of d (default), o (original), u (dubbed), the name percent-encoded, including `audio_format` (optional) |
  * | `video_formats` | video formats to switch among, comma-separated, each `itag:lastModified[:xtags]\|bitrate\|width\|height`, including `video_format` (optional) |
  * | `client_name`, `client_version` | the InnerTube client the address was issued to (required) |
+ * | `max_bandwidth` | the most bandwidth the quality choice may use, bits per second (optional) |
  * | `po_token` | a PO token, base64 (optional) |
  * | `user_agent` | the User-Agent to send (optional) |
  *

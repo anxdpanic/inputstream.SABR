@@ -10,7 +10,7 @@
     name="sabr"
     extension=""
     tags="true"
-    listitemprops="ustreamer_config|audio_format|audio_tracks|video_format|video_formats|client_name|client_version|po_token|user_agent"
+    listitemprops="ustreamer_config|audio_format|audio_tracks|video_format|video_formats|max_bandwidth|client_name|client_version|po_token|user_agent"
     library_@PLATFORM@="@LIBRARY_FILENAME@"/>
   <extension point="xbmc.addon.metadata">
     <summary lang="en_GB">Plays YouTube's server ABR (SABR) streams</summary>

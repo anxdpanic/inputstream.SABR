@@ -180,7 +180,7 @@ void Downloader::ChooseQuality()
   if (m_candidates.empty())
     return;
   QualityInputs inputs;
-  inputs.bytesPerSecond = m_estimator.BytesPerSecond();
+  inputs.bytesPerSecond = UsableBytesPerSecond();
   inputs.maxHeight = m_displayHeight;
   inputs.bufferedAheadMs = m_session.BufferedEndMs() - m_playerTimeMs;
   const size_t next = ChooseVideo(m_candidates, m_currentCandidate, inputs);
@@ -192,12 +192,19 @@ void Downloader::ChooseQuality()
     m_onQuality(m_candidates[next], inputs.bytesPerSecond);
 }
 
+/*! The bandwidth estimate, within the cap when there is one. */
+uint64_t Downloader::UsableBytesPerSecond() const
+{
+  const uint64_t estimate = m_estimator.BytesPerSecond();
+  const uint64_t cap = m_maxBandwidth / 8;
+  return cap && estimate > cap ? cap : estimate;
+}
+
 void Downloader::ReportClientState()
 {
   const int32_t height =
       m_candidates.empty() ? 0 : static_cast<int32_t>(m_candidates[m_currentCandidate].height);
-  m_session.SetClientState(m_estimator.BytesPerSecond(),
-                           static_cast<int32_t>(m_displayWidth.load()),
+  m_session.SetClientState(UsableBytesPerSecond(), static_cast<int32_t>(m_displayWidth.load()),
                            static_cast<int32_t>(m_displayHeight.load()), height);
 }
 

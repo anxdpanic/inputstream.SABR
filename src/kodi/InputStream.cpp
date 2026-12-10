@@ -209,6 +209,7 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   m_audioTracks = playback.audioTracks;
   StartWithAudioTrack(playback.session.audioFormat);
   m_downloader->SetDisplaySize(m_displayWidth, m_displayHeight);
+  m_downloader->SetMaxBandwidth(playback.maxBandwidth);
   m_downloader->Start();
   return true;
 }

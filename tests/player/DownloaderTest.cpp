@@ -216,3 +216,30 @@ TEST(PlayerDownloader, PlaysAnotherAudioTrackAfterTheSeek)
   const Bytes state = fields.find(1)->second.Bytes();
   EXPECT_EQ(Fields(state).find(69)->second.String(), "de.3");
 }
+
+TEST(PlayerDownloader, SwitchesDownUnderABandwidthCap)
+{
+  // A reply of over 64 KB gives an estimate; the 1 Mbit/s cap keeps the choice to the 480p format.
+  Bytes first;
+  AddMetadata(first, AUDIO_ITAG, 2000, 2);
+  AddMetadata(first, VIDEO_ITAG, 2000, 2);
+  AddSegment(first, 0, AUDIO_ITAG, 0, mp4test::InitSegmentFor("soun", 48000));
+  AddSegment(first, 1, VIDEO_ITAG, 0, mp4test::InitSegmentFor("vide", 90000));
+  AddSegment(first, 2, AUDIO_ITAG, 1, mp4test::MediaSegmentFor(0, 48000, 1, 0));
+  AddSegment(first, 3, VIDEO_ITAG, 1, mp4test::MediaSegmentFor(0, 90000, 1, 0));
+  AddPart(first, 67, Bytes(70 * 1024, 0));
+  Rig rig;
+  rig.transport.replies = {first, Bytes{}, Bytes{}, Bytes{}, Bytes{}};
+  std::vector<int32_t> switches;
+  rig.downloader.SetVideoCandidates(
+      {{{135, 3, ""}, 600000, 854, 480}, {Config().videoFormat, 5000000, 1920, 1080}},
+      [&switches](const VideoCandidate& format, uint64_t)
+      { switches.push_back(format.format.itag); });
+  rig.downloader.SetMaxBandwidth(1000000);
+  rig.downloader.Start();
+  Drain(rig.demuxer);
+  rig.downloader.Stop();
+  EXPECT_EQ(switches, (std::vector<int32_t>{135}));
+  const Bytes state = Fields(rig.transport.bodies[1]).find(1)->second.Bytes();
+  EXPECT_LE(Fields(state).find(23)->second.value, 125000u);
+}

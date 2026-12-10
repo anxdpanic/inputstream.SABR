@@ -70,6 +70,9 @@ public:
    */
   void SelectAudioTrack(const AudioTrack& track);
 
+  /*! \brief Caps the bandwidth the quality choice may use, bits per second; 0 for no limit. */
+  void SetMaxBandwidth(uint64_t bitsPerSecond) { m_maxBandwidth = bitsPerSecond; }
+
   /*! \brief The display's size, from Kodi; quality stays within its height. */
   void SetDisplaySize(uint32_t width, uint32_t height);
 
@@ -93,6 +96,7 @@ private:
   void ChooseQuality();
   void ReportClientState();
   void ApplyAudioTrack();
+  uint64_t UsableBytesPerSecond() const;
   bool Pause(std::chrono::milliseconds duration);
   void Finish(const sabr::Error& error);
 
@@ -110,6 +114,7 @@ private:
   BandwidthEstimator m_estimator;
   std::atomic<uint32_t> m_displayWidth{0};
   std::atomic<uint32_t> m_displayHeight{0};
+  std::atomic<uint64_t> m_maxBandwidth{0};
   /*! An audio track chosen while downloading, applied while the thread is stopped. */
   std::optional<AudioTrack> m_pendingAudioTrack;
   sabr::Error m_error;

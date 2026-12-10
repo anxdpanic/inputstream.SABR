@@ -218,3 +218,16 @@ TEST(SabrProperties, RequiresTheStartingAudioAmongTheTracks)
   properties["inputstream.sabr.audio_tracks"] = "140:5|de.3|de|u|Deutsch";
   ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED, "inputstream.sabr.audio_tracks");
 }
+
+TEST(SabrProperties, ReadsTheBandwidthCap)
+{
+  Properties properties = Complete();
+  properties["inputstream.sabr.max_bandwidth"] = "2500000";
+  PlaybackProperties out;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, properties, out, error)) << Describe(error);
+  EXPECT_EQ(out.maxBandwidth, 2500000u);
+  properties["inputstream.sabr.max_bandwidth"] = "fast";
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED,
+              "inputstream.sabr.max_bandwidth");
+}
