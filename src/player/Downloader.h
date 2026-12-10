@@ -7,6 +7,7 @@
 #pragma once
 
 #include "BandwidthEstimator.h"
+#include "QualityChooser.h"
 #include "demux/Demuxer.h"
 #include "sabr/Properties.h"
 #include "sabr/Session.h"
@@ -35,6 +36,9 @@ struct DownloaderTiming
 /*! \brief Told about each quality switch: the format switched to and the bandwidth estimate. */
 using QualityListener = std::function<void(const VideoCandidate& format, uint64_t bytesPerSecond)>;
 
+/*! \brief Told about each audio quality switch: the format switched to and the bandwidth estimate. */
+using AudioQualityListener = std::function<void(const AudioTrack& format, uint64_t bytesPerSecond)>;
+
 /*!
  * \brief Fetches a fresh player response's address and config for a reload; false when it can't.
  *        `token` is the server's reload token, empty when it sent none.
@@ -52,6 +56,7 @@ using Reloader =
  *
  * Given several video formats, it also adapts the quality: after each reply it updates its bandwidth
  * estimate, reports it with the display size to the server, and switches format when ChooseVideo says so.
+ * Given several formats of the playing audio track, it switches among them when ChooseAudio says so.
  *
  * Given a Reloader, it reloads when the server asks to, a minute before the address expires, and when
  * requests keep failing; playback goes on from where it is. Without one, a server's reload request ends
@@ -76,10 +81,22 @@ public:
   void SetVideoCandidates(std::vector<VideoCandidate> candidates, QualityListener listener);
 
   /*!
-   * \brief Plays another audio track from the next Start() or Seek(): Kodi seeks right after the
-   *        viewer picks another audio stream.
+   * \brief Every audio format the caller offered, of every track, before Start(); the playing track's
+   *        formats are adapted among. `listener` is told about each audio quality switch.
    */
-  void SelectAudioTrack(const AudioTrack& track);
+  void SetAudioFormats(std::vector<AudioTrack> formats, AudioQualityListener listener);
+
+  /*!
+   * \brief Plays this audio format, and its track, from the next Start() or Seek(): Kodi seeks right
+   *        after the viewer picks another audio stream.
+   */
+  void SelectAudioTrack(const AudioTrack& format);
+
+  /*!
+   * \brief Plays another track from the next Start() or Seek(), in the format closest to the playing
+   *        one's bitrate without going over (or its lowest).
+   */
+  void ChangeAudioTrack(const std::string& trackId);
 
   /*! \brief How to reload, before Start(). */
   void SetReloader(Reloader reloader) { m_reloader = std::move(reloader); }
@@ -109,7 +126,11 @@ private:
   bool AddressExpiring() const;
   bool Reload(ReloadReason reason, const sabr::Error& onFailure);
   void AdaptQuality();
-  void ChooseQuality();
+  QualityInputs CurrentInputs() const;
+  void ChooseVideoQuality(const QualityInputs& inputs);
+  void ChooseAudioQuality(const QualityInputs& inputs);
+  AudioTrack ComparableFormat(const std::string& trackId) const;
+  void PlayAudioFormat(const AudioTrack& format);
   void ReportClientState();
   void ApplyAudioTrack();
   uint64_t UsableBytesPerSecond() const;
@@ -136,8 +157,15 @@ private:
   std::atomic<uint32_t> m_displayWidth{0};
   std::atomic<uint32_t> m_displayHeight{0};
   std::atomic<uint64_t> m_maxBandwidth{0};
-  /*! An audio track chosen while downloading, applied while the thread is stopped. */
+  std::vector<AudioTrack> m_audioFormats;
+  AudioQualityListener m_onAudioQuality;
+  /*! The playing track's formats, and which plays. */
+  std::vector<AudioTrack> m_trackFormats;
+  size_t m_currentAudio = 0;
+  /*! An audio format chosen while downloading, applied while the thread is stopped; or a track whose
+   *  format is chosen then (keeping the quality). */
   std::optional<AudioTrack> m_pendingAudioTrack;
+  bool m_pendingKeepsQuality = false;
   sabr::Error m_error;
   mutable std::mutex m_mutex;
   std::condition_variable m_wake;

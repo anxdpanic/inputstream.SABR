@@ -6,8 +6,6 @@
 
 #include "Downloader.h"
 
-#include "QualityChooser.h"
-
 #include <algorithm>
 
 namespace sabr::player
@@ -73,10 +71,25 @@ void Downloader::SetVideoCandidates(std::vector<VideoCandidate> candidates,
   m_onQuality = std::move(listener);
 }
 
-void Downloader::SelectAudioTrack(const AudioTrack& track)
+void Downloader::SetAudioFormats(std::vector<AudioTrack> formats, AudioQualityListener listener)
+{
+  m_audioFormats = std::move(formats);
+  m_onAudioQuality = std::move(listener);
+}
+
+void Downloader::SelectAudioTrack(const AudioTrack& format)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  m_pendingAudioTrack = track;
+  m_pendingAudioTrack = format;
+  m_pendingKeepsQuality = false;
+}
+
+void Downloader::ChangeAudioTrack(const std::string& trackId)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_pendingAudioTrack = AudioTrack();
+  m_pendingAudioTrack->id = trackId;
+  m_pendingKeepsQuality = true;
 }
 
 /*! Hands a chosen audio track to the Session; only while the download thread is stopped. */
@@ -85,8 +98,43 @@ void Downloader::ApplyAudioTrack()
   std::lock_guard<std::mutex> lock(m_mutex);
   if (!m_pendingAudioTrack)
     return;
-  m_session.SelectAudioFormat(m_pendingAudioTrack->format, m_pendingAudioTrack->id);
+  PlayAudioFormat(m_pendingKeepsQuality ? ComparableFormat(m_pendingAudioTrack->id)
+                                        : *m_pendingAudioTrack);
   m_pendingAudioTrack.reset();
+}
+
+/*! A track's format closest to the playing audio's bitrate without going over, or its lowest. */
+AudioTrack Downloader::ComparableFormat(const std::string& trackId) const
+{
+  const std::vector<AudioTrack> formats = FormatsOfTrack(m_audioFormats, trackId);
+  if (formats.empty())
+    return {};
+  const uint32_t playing = m_trackFormats.empty() ? 0 : m_trackFormats[m_currentAudio].bitrate;
+  const AudioTrack* best = nullptr;
+  const AudioTrack* lowest = &formats.front();
+  for (const AudioTrack& format : formats)
+  {
+    if (format.bitrate < lowest->bitrate)
+      lowest = &format;
+    if (format.bitrate <= playing && (!best || format.bitrate > best->bitrate))
+      best = &format;
+  }
+  return playing == 0 ? formats.front() : best ? *best : *lowest;
+}
+
+/*! Plays an audio format and makes its track's formats the ones adapted among. */
+void Downloader::PlayAudioFormat(const AudioTrack& format)
+{
+  if (format.format.itag == 0)
+    return;
+  m_trackFormats = FormatsOfTrack(m_audioFormats, format.id);
+  const auto found = std::find_if(m_trackFormats.begin(), m_trackFormats.end(),
+                                  [&format](const AudioTrack& candidate)
+                                  { return candidate.format == format.format; });
+  m_currentAudio = static_cast<size_t>(found - m_trackFormats.begin());
+  if (found == m_trackFormats.end())
+    m_trackFormats.push_back(format);
+  m_session.SelectAudioFormat(format.format, format.id);
 }
 
 void Downloader::SetDisplaySize(uint32_t width, uint32_t height)
@@ -215,18 +263,25 @@ void Downloader::AdaptQuality()
 {
   const ReplyStats& reply = m_session.LastReply();
   m_estimator.AddSample(reply.bytes, reply.elapsed);
-  ChooseQuality();
+  const QualityInputs inputs = CurrentInputs();
+  ChooseVideoQuality(inputs);
+  ChooseAudioQuality(inputs);
   ReportClientState();
 }
 
-void Downloader::ChooseQuality()
+QualityInputs Downloader::CurrentInputs() const
 {
-  if (m_candidates.empty())
-    return;
   QualityInputs inputs;
   inputs.bytesPerSecond = UsableBytesPerSecond();
   inputs.maxHeight = m_displayHeight;
   inputs.bufferedAheadMs = m_session.BufferedEndMs() - m_playerTimeMs;
+  return inputs;
+}
+
+void Downloader::ChooseVideoQuality(const QualityInputs& inputs)
+{
+  if (m_candidates.empty())
+    return;
   const size_t next = ChooseVideo(m_candidates, m_currentCandidate, inputs);
   if (next == m_currentCandidate)
     return;
@@ -234,6 +289,19 @@ void Downloader::ChooseQuality()
   m_session.SelectVideoFormat(m_candidates[next].format);
   if (m_onQuality)
     m_onQuality(m_candidates[next], inputs.bytesPerSecond);
+}
+
+void Downloader::ChooseAudioQuality(const QualityInputs& inputs)
+{
+  if (m_trackFormats.size() < 2)
+    return;
+  const size_t next = ChooseAudio(m_trackFormats, m_currentAudio, inputs);
+  if (next == m_currentAudio)
+    return;
+  m_currentAudio = next;
+  m_session.SwitchAudioFormat(m_trackFormats[next].format);
+  if (m_onAudioQuality)
+    m_onAudioQuality(m_trackFormats[next], inputs.bytesPerSecond);
 }
 
 /*! The bandwidth estimate, within the cap when there is one. */

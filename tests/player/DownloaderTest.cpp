@@ -361,3 +361,63 @@ TEST(PlayerDownloader, GivesUpWhenReloadingDoesntHelp)
   EXPECT_EQ(reloads.reasons.size(), 2u);
   EXPECT_EQ(rig.transport.urls.size(), 12u);
 }
+
+namespace
+{
+AudioTrack AudioFormat(int32_t itag, uint64_t lastModified, const std::string& id, uint32_t bitrate)
+{
+  AudioTrack format;
+  format.format = {itag, lastModified, ""};
+  format.id = id;
+  format.bitrate = bitrate;
+  return format;
+}
+
+uint64_t SelectedAudio(const Bytes& body, uint32_t field)
+{
+  const Bytes audio = Fields(body).find(16)->second.Bytes();
+  return Fields(audio).find(field)->second.value;
+}
+} // namespace
+
+TEST(PlayerDownloader, SwitchesAudioDownUnderABandwidthCap)
+{
+  // A reply of over 64 KB gives an estimate; a 300 kbit/s cap leaves audio 60.
+  Bytes first = FirstReply();
+  AddPart(first, 67, Bytes(70 * 1024, 0));
+  Rig rig;
+  rig.transport.replies = {first, Bytes{}, Bytes{}, Bytes{}, Bytes{}};
+  const std::vector<AudioTrack> formats{AudioFormat(AUDIO_ITAG, 1, "", 128000),
+                                        AudioFormat(139, 3, "", 48000)};
+  std::vector<int32_t> switches;
+  rig.downloader.SetAudioFormats(formats, [&switches](const AudioTrack& format, uint64_t)
+                                 { switches.push_back(format.format.itag); });
+  rig.downloader.SelectAudioTrack(formats[0]);
+  rig.downloader.SetMaxBandwidth(300000);
+  rig.downloader.Start();
+  Drain(rig.demuxer);
+  rig.downloader.Stop();
+  EXPECT_EQ(switches, (std::vector<int32_t>{139}));
+  EXPECT_EQ(SelectedAudio(rig.transport.bodies[1], 1), 139u);
+}
+
+TEST(PlayerDownloader, KeepsTheAudioQualityWhenTheTrackChanges)
+{
+  // English plays in its 48 kbit/s format; German's closest is its 48 kbit/s one, not the first listed.
+  Rig rig;
+  rig.transport.replies = {FirstReply(), SecondReply()};
+  rig.downloader.SetAudioFormats(
+      {AudioFormat(251, 2, "en.4", 160000), AudioFormat(AUDIO_ITAG, 1, "en.4", 48000),
+       AudioFormat(251, 79, "de.3", 160000), AudioFormat(AUDIO_ITAG, 77, "de.3", 48000)},
+      nullptr);
+  rig.downloader.SelectAudioTrack(AudioFormat(AUDIO_ITAG, 1, "en.4", 48000));
+  rig.downloader.Start();
+  ASSERT_EQ(Drain(rig.demuxer), 4);
+  rig.downloader.ChangeAudioTrack("de.3");
+  rig.transport.replies = {SecondReply()};
+  rig.downloader.Seek(1000);
+  Drain(rig.demuxer);
+  rig.downloader.Stop();
+  ASSERT_GE(rig.transport.bodies.size(), 3u);
+  EXPECT_EQ(SelectedAudio(rig.transport.bodies[2], 2), 77u);
+}
