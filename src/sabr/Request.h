@@ -58,6 +58,8 @@ struct AbrRequest
   uint64_t bandwidthEstimate = 0;
   /*! The height the player has settled on; left out when 0. */
   int32_t stickyResolution = 0;
+  /*! The audio track playing, YouTube's track id (e.g. "en.4"); left out when empty. */
+  std::string audioTrackId;
   TrackTypes enabledTracks = TRACKS_AUDIO_AND_VIDEO;
   std::vector<uint8_t> ustreamerConfig;
   std::vector<FormatId> initializedFormats;

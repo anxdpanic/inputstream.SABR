@@ -47,6 +47,8 @@ Writer EncodeClientAbrState(const AbrRequest& request)
     writer.Varint(23, request.bandwidthEstimate);
   writer.Varint(28, static_cast<uint64_t>(request.playerTimeMs));
   writer.Varint(40, static_cast<uint64_t>(request.enabledTracks));
+  if (!request.audioTrackId.empty())
+    writer.String(69, request.audioTrackId);
   return writer;
 }
 

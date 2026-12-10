@@ -445,3 +445,28 @@ TEST(SabrSession, SelectingTheSameFormatChangesNothing)
   ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
   EXPECT_EQ(BufferedDurationsByItag(transport.bodies[1]).at(137), 5000u);
 }
+
+TEST(SabrSession, SwitchesAudioTrack)
+{
+  const FormatId german{140, 77, "ZGU"};
+  FakeTransport transport;
+  transport.replies = {FirstReply(), Bytes{}};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  session.SelectAudioFormat(german, "de.3");
+  session.Seek(5000);
+  session.Fetch(sink);
+  const auto fields = Fields(transport.bodies[1]);
+  const Bytes audio = fields.find(16)->second.Bytes();
+  EXPECT_EQ(Fields(audio).find(2)->second.value, 77u);
+  const Bytes state = fields.find(1)->second.Bytes();
+  EXPECT_EQ(Fields(state).find(69)->second.String(), "de.3");
+  // Nothing of the old audio is reported as held.
+  for (auto it = fields.lower_bound(3); it != fields.upper_bound(3); ++it)
+  {
+    const Bytes range = it->second.Bytes();
+    const Bytes format = Fields(range).find(1)->second.Bytes();
+    EXPECT_NE(Fields(format).find(2)->second.value, 11u);
+  }
+}

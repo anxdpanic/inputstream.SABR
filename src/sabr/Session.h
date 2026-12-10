@@ -95,6 +95,13 @@ public:
    */
   void SelectVideoFormat(const FormatId& format);
 
+  /*!
+   * \brief Plays another audio format (another track, or quality) from the next request on, naming its
+   *        track (YouTube's track id; empty when there's none). Kodi seeks right after switching audio
+   *        tracks, which drops what is held of the old format.
+   */
+  void SelectAudioFormat(const FormatId& format, const std::string& trackId);
+
   /*! \brief The video format playing, or being switched to. */
   const FormatId& VideoFormat() const { return m_video.Id(); }
 
@@ -167,6 +174,7 @@ private:
   int32_t m_viewportWidth = 0;
   int32_t m_viewportHeight = 0;
   int32_t m_stickyResolution = 0;
+  std::string m_audioTrackId;
   int m_requestNumber = 0;
   FormatState m_audio;
   FormatState m_video;

@@ -92,6 +92,17 @@ TEST(SabrRequest, EncodesTheEstimateAndStickyResolution)
   EXPECT_EQ(state.find(23)->second.value, 1250000u);
 }
 
+TEST(SabrRequest, NamesTheAudioTrack)
+{
+  AbrRequest request = MinimalRequest();
+  request.audioTrackId = "de.3";
+  const Bytes body = EncodeAbrRequest(request);
+  const auto state = Fields(Fields(body.data(), body.size()).find(1)->second);
+  EXPECT_EQ(state.find(69)->second.String(), "de.3");
+  const Bytes plain = EncodeAbrRequest(MinimalRequest());
+  EXPECT_EQ(Fields(Fields(plain.data(), plain.size()).find(1)->second).count(69), 0u);
+}
+
 TEST(SabrRequest, EncodesSelectedFormats)
 {
   const Bytes body = EncodeAbrRequest(MinimalRequest());

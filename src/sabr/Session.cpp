@@ -86,6 +86,15 @@ void Session::SelectVideoFormat(const FormatId& format)
   m_config.videoFormat = format;
 }
 
+void Session::SelectAudioFormat(const FormatId& format, const std::string& trackId)
+{
+  m_audioTrackId = trackId;
+  if (format == m_audio.Id())
+    return;
+  m_audio = FormatState(format);
+  m_config.audioFormat = format;
+}
+
 void Session::Seek(int64_t timeMs)
 {
   m_audio.ClearBuffered();
@@ -151,6 +160,7 @@ AbrRequest Session::BuildRequest() const
   }
   request.bandwidthEstimate = m_bandwidthEstimate;
   request.stickyResolution = m_stickyResolution;
+  request.audioTrackId = m_audioTrackId;
   request.ustreamerConfig = m_config.ustreamerConfig;
   request.initializedFormats = InitializedFormats();
   request.bufferedRanges = BufferedRanges();
