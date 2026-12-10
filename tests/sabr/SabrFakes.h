@@ -71,8 +71,21 @@ public:
     return std::make_unique<ChunkedReply>(reply, failAtEnd);
   }
 
+  /*! Serves the next queued GET reply; with none left, the request fails. */
+  std::unique_ptr<net::ResponseStream> Get(const std::string& url) override
+  {
+    getUrls.push_back(url);
+    if (getReplies.empty())
+      return nullptr;
+    const std::string reply = getReplies.front();
+    getReplies.pop_front();
+    return std::make_unique<ChunkedReply>(Bytes(reply.begin(), reply.end()), false);
+  }
+
   std::deque<Bytes> replies;
   std::vector<std::string> urls;
+  std::deque<std::string> getReplies;
+  std::vector<std::string> getUrls;
   std::vector<Bytes> bodies;
   bool failAtEnd = false;
 };

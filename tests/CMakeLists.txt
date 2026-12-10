@@ -10,6 +10,7 @@ set(TEST_SOURCES
   mp4/ColourTest.cpp
   mp4/FragmentTest.cpp
   mp4/InitSegmentTest.cpp
+  net/ReadBodyTest.cpp
   player/BandwidthEstimatorTest.cpp
   player/DownloaderTest.cpp
   player/QualityChooserTest.cpp

@@ -61,4 +61,18 @@ std::unique_ptr<net::ResponseStream> KodiTransport::Post(const std::string& url,
   return std::make_unique<KodiResponse>(std::move(file));
 }
 
+std::unique_ptr<net::ResponseStream> KodiTransport::Get(const std::string& url)
+{
+  auto file = std::make_unique<kodi::vfs::CFile>();
+  if (!file->CURLCreate(url))
+    return nullptr;
+  file->CURLAddOption(ADDON_CURL_OPTION_PROTOCOL, "seekable", "0");
+  if (!file->CURLOpen(ADDON_READ_NO_CACHE))
+  {
+    kodi::Log(ADDON_LOG_ERROR, "inputstream.sabr: the reload request failed");
+    return nullptr;
+  }
+  return std::make_unique<KodiResponse>(std::move(file));
+}
+
 } // namespace sabr

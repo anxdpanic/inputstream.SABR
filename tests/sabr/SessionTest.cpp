@@ -503,6 +503,7 @@ public:
     ++posts;
     return std::make_unique<AbortingReply>(*session, FirstReply());
   }
+  std::unique_ptr<net::ResponseStream> Get(const std::string&) override { return nullptr; }
 
   Session* session = nullptr;
   int posts = 0;

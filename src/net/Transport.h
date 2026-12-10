@@ -29,7 +29,7 @@ public:
 };
 
 /*!
- * \brief Sends SABR requests. The add-on's implementation goes through Kodi's network stack; the tests
+ * \brief Sends HTTP requests: SABR requests, and reloads. The add-on's implementation goes through Kodi's network stack; the tests
  *        use a scripted one.
  */
 class Transport
@@ -43,6 +43,12 @@ public:
    */
   virtual std::unique_ptr<ResponseStream> Post(const std::string& url,
                                                const std::vector<uint8_t>& body) = 0;
+
+  /*!
+   * \brief GETs a URL, for the calling add-on's reload address.
+   * \return the response body, or nullptr when the request failed (no connection, or an HTTP error).
+   */
+  virtual std::unique_ptr<ResponseStream> Get(const std::string& url) = 0;
 };
 
 } // namespace sabr::net

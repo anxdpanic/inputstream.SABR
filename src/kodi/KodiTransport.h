@@ -14,7 +14,7 @@ namespace sabr
 {
 
 /*!
- * \brief Sends SABR requests through Kodi's own HTTP stack (kodi::vfs::CFile over curl), so Kodi's proxy
+ * \brief Sends SABR requests and reloads through Kodi's own HTTP stack (kodi::vfs::CFile over curl), so Kodi's proxy
  *        and network settings apply.
  */
 class KodiTransport : public net::Transport
@@ -25,6 +25,7 @@ public:
 
   std::unique_ptr<net::ResponseStream> Post(const std::string& url,
                                             const std::vector<uint8_t>& body) override;
+  std::unique_ptr<net::ResponseStream> Get(const std::string& url) override;
 
 private:
   std::string m_userAgent;
