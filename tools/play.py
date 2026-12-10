@@ -5,8 +5,9 @@
 Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask a client
 (an app client signed out, or the TV client signed in) for the video's player response, offers every
 H.264 or AV1 video format with AAC audio (MP4), or every VP9 one with Opus (WebM), SDR or HDR, up to a
-height, starting with the smallest so the add-on's quality choice takes over, and every audio track (the
-best format of each, the default track first), and plays the response's SABR address with the ListItem
+height, starting with the smallest so the add-on's quality choice takes over, every audio track (the
+best format of each, the default track first), and up to ten caption tracks as WebVTT files with setSubtitles,
+as a calling add-on would pass them, and plays the response's SABR address with the ListItem
 properties inputstream.sabr reads.
 What it chose is written to /tmp/sabr-play.json.
 
@@ -16,8 +17,10 @@ The client key is one of the YouTube add-on's player clients (default android), 
 signed in with the add-on's sign-in.
 """
 import json
+import os
 import sys
 import urllib.parse
+import urllib.request
 
 import xbmc
 import xbmcaddon
@@ -30,6 +33,8 @@ sys.path.insert(0, xbmcaddon.Addon().getAddonInfo('path'))
 from resources.lib.youtube import innertube  # noqa: E402
 
 OUT = '/tmp/sabr-play.json'
+CAPTIONS = '/tmp/sabr-captions'
+MAX_CAPTIONS = 10
 DEFAULT_MAX_HEIGHT = 1080
 
 
@@ -115,6 +120,34 @@ def candidate(fmt):
                             fmt.get('height', 0))
 
 
+def caption_tracks(response):
+    """The response's caption tracks: languageCode, name and baseUrl each."""
+    return (response.get('captions', {}).get('playerCaptionsTracklistRenderer', {})
+            .get('captionTracks', []))
+
+
+def vtt_address(base_url):
+    """A caption track's address asking for WebVTT, replacing the format it names (often srv3)."""
+    parts = urllib.parse.urlsplit(base_url)
+    query = [(key, value) for key, value in urllib.parse.parse_qsl(parts.query) if key != 'fmt']
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query + [('fmt', 'vtt')])))
+
+
+def caption_file(video_id, track, client):
+    """Fetches a caption track as WebVTT into a file named <video>.<language>.vtt, as Kodi reads the
+    language of an external subtitle from its file name; None when it can't be fetched."""
+    os.makedirs(CAPTIONS, exist_ok=True)
+    language = track.get('languageCode', 'und') + ('-auto' if track.get('kind') == 'asr' else '')
+    target = os.path.join(CAPTIONS, '%s.%s.vtt' % (video_id, language))
+    request = urllib.request.Request(vtt_address(track['baseUrl']), headers={'User-Agent': client['ua']})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as reply, open(target, 'wb') as handle:
+            handle.write(reply.read())
+    except OSError:
+        return None
+    return target
+
+
 def list_item(url, config, audios, videos, client):
     """A ListItem that plays the SABR address through inputstream.sabr."""
     item = xbmcgui.ListItem(path=url)
@@ -160,8 +193,13 @@ def main(args):
                'reason': response.get('playabilityStatus', {}).get('reason'),
                'sabr_has_n': bool(url) and '&n=' in url}
     write_summary(summary)
+    captions = [caption_file(video_id, track, client) for track in caption_tracks(response)[:MAX_CAPTIONS]]
+    summary['captions'] = [path for path in captions if path]
+    write_summary(summary)
     if url and config and audios and videos:
-        xbmc.Player().play(url, list_item(url, config, audios, videos, client))
+        item = list_item(url, config, audios, videos, client)
+        item.setSubtitles(summary['captions'])
+        xbmc.Player().play(url, item)
 
 
 main(sys.argv[1:])
