@@ -39,7 +39,8 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 | `sabr/ContextStore` | the SABR contexts the server hands out and which of them to send back |
 | `sabr/Session` | one request at a time: build it, send it, read the reply, reassemble segments, keep the cookie, contexts, redirect, backoff and readahead target |
 | `sabr/Properties` | turn the caller's ListItem properties into the session's configuration |
-| `player/Downloader` | run the session on its own thread, ahead of playback by the server's readahead target, with retries |
+| `player/Downloader` | run the session on its own thread, ahead of playback by the server's readahead target, with retries; adapt the quality and apply audio track choices |
+| `player/BandwidthEstimator`, `QualityChooser` | an averaged bandwidth estimate from reply sizes and times; the video format to play next |
 | `media/Track` | what a container parser reports, whatever the container: the track (with its colour description), and each sample's times and place |
 | `media/CodecProfile` | a codec's profile from its configuration bytes: avcC, av1C, or VP9's CodecPrivate features |
 | `mp4/Boxes`, `InitSegment`, `Fragment`, `Colour` | fragmented MP4: box walking, the track's codec and extradata, each sample's times and bytes |
@@ -96,6 +97,36 @@ header):
 Packets go to Kodi in decode order across both streams, each only once the other stream has a later packet
 queued (or has ended), so audio and video stay interleaved.
 
+## Adaptive quality
+
+YouTube's players choose their formats themselves and tell the server, which then sends the segments that
+follow what the player reports holding:
+
+1. After each reply the Downloader adds its size and duration to `BandwidthEstimator` (an exponentially weighted
+   average, replies under 64 KB left out) and asks `ChooseVideo` for the format to play: the highest bitrate
+   within 80 % of the estimate and no taller than the display Kodi reports through `SetVideoResolution`,
+   switching down at once but up only with 10 seconds held.
+2. Each request reports the estimate, the display size and the height settled on (ClientAbrState 23, 18/19, 21).
+3. `Session::SelectVideoFormat` switches: until the new format's first media segment arrives, requests select
+   it, report the old format as held to its end and list it as initialized (so the server stops sending it),
+   and ask from where the old one is held to.
+4. The new format's init segment starts a new **generation** of the video stream in its `TrackBuffer`. When the
+   first packet of that generation comes up, the Demuxer returns `STREAM_CHANGE` instead, with `Track()` already
+   describing the new format; `DemuxRead` sends Kodi `DEMUX_SPECIALID_STREAMCHANGE`, Kodi asks `GetStream()`
+   again and reopens its decoder with the new extradata and size, and the packet follows.
+5. Around a switch the server sends segments out of order and overlapping, so each segment is merged into the
+   queue by time: a segment starting at or before the last packet handed to Kodi is dropped whole (its tail alone
+   would start without a keyframe), older-generation packets a newer segment covers are dropped, and repeats are
+   skipped.
+
+## Audio tracks
+
+The caller passes one format per track. The InputStream lists every track as an audio stream (ids 2, 3, ...),
+each described with the playing track's format and its own language, name and default, original and dubbed
+flags. When the viewer picks another, Kodi closes the audio stream, opens the new one (`OpenStream`) and seeks to
+the current time; the InputStream gives the track to the Downloader, which hands it to the Session at that seek
+(`Session::SelectAudioFormat`), so the next request selects its format and names its track (ClientAbrState 69).
+
 ## Colour and HDR
 
 Each video stream's init segment also says how its sample values map to colours, and Kodi passes that to the
@@ -119,7 +150,8 @@ and both carrying a mastering display and content light levels.
   doesn't lace). HDR10 is described to Kodi; HLG would pass through the same way but is untested, and Dolby
   Vision and HDR10+ dynamic metadata aren't handled.
 - VOD only: live streams' SABR (live metadata, sequence-based requests) isn't handled.
-- One audio and one video format for the whole playback; no switching between qualities.
+- Quality adapts among the caller's video formats of one codec family; audio quality and codec don't adapt,
+  and every audio track must use one codec. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
   attestation stop with an error saying so.
 - A seek waits for the request in flight to finish before the download restarts.

@@ -42,7 +42,9 @@ in one folder) instead of spreading it over `/usr/lib/kodi` and `/usr/share/kodi
 
 `tools/play.py` plays a video through the installed add-on without any change to the YouTube add-on. It runs
 inside Kodi, borrows the installed plugin.video.youtube's InnerTube code to fetch a signed-out app client's
-player response, picks the formats, and plays the SABR address with the properties inputstream.sabr reads:
+player response, offers every video format of the codec asked for (starting with the smallest, so the
+add-on's quality choice takes over), every audio track, and up to ten caption tracks as WebVTT subtitle files,
+and plays the SABR address with the properties inputstream.sabr reads:
 
 ```sh
 kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<video id>)"
@@ -51,8 +53,13 @@ kodi-send --action="RunScript(/home/osmc/inputstream.sabr/src/tools/play.py,<vid
 
 The optional arguments are the YouTube add-on's player client (`android`, `ios`, `visionos`, or `tv` signed
 in), the video codec (`avc1`, `av1` or `vp9`, or `av1hdr` or `vp9hdr` for HDR) and the tallest picture to
-pick. What it chose goes to `/tmp/sabr-play.json`; Kodi's
-JSON-RPC `Player.GetProperties` shows the time moving.
+offer. What it chose goes to `/tmp/sabr-play.json`; Kodi's JSON-RPC `Player.GetProperties` shows the time
+moving, the video height as the quality changes, and the audio streams and subtitles offered. Each quality
+switch is logged (`switching video to itag ...`) when Kodi's debug log is on.
+
+Kodi reads an add-on's `addon.xml` when it starts or rescans add-ons, and only passes the ListItem properties
+it declares: after installing a build that declares new ones, run `kodi-send --action="UpdateLocalAddons"`
+(or restart Kodi).
 
 ## Inside Kodi's own add-on build
 
