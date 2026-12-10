@@ -5,6 +5,7 @@
  */
 
 #include "sabr/Reload.h"
+#include "sabr/SabrFakes.h"
 
 #include <gtest/gtest.h>
 
@@ -55,4 +56,27 @@ TEST(SabrReload, RejectsAnIncompleteReply)
   EXPECT_FALSE(ParseReloadReply("url=https%3A%2F%2Fhost%2Fv", info));
   EXPECT_FALSE(ParseReloadReply("url=https%3A%2F%2Fhost%2Fv&ustreamer_config=!!", info));
   EXPECT_FALSE(ParseReloadReply("", info));
+}
+
+TEST(SabrReload, AsksTheCallerForAReload)
+{
+  sabrtest::FakeTransport transport;
+  transport.getReplies = {"url=https%3A%2F%2Fhost%2Fv&ustreamer_config=AQID"};
+  ReloadInfo info;
+  ASSERT_TRUE(
+      RequestReload(transport, "http://127.0.0.1:1/reload", ReloadReason::REQUESTED, "t", info));
+  EXPECT_EQ(transport.getUrls,
+            (std::vector<std::string>{"http://127.0.0.1:1/reload?reason=requested&token=t"}));
+  EXPECT_EQ(info.url, "https://host/v");
+}
+
+TEST(SabrReload, FailsWhenTheCallerDoesnt)
+{
+  sabrtest::FakeTransport transport;
+  ReloadInfo info;
+  EXPECT_FALSE(
+      RequestReload(transport, "http://127.0.0.1:1/reload", ReloadReason::EXPIRED, "", info));
+  transport.getReplies = {"error=gone"};
+  EXPECT_FALSE(
+      RequestReload(transport, "http://127.0.0.1:1/reload", ReloadReason::EXPIRED, "", info));
 }

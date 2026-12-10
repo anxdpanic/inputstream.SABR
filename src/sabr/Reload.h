@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "net/Transport.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -58,5 +60,15 @@ std::string ReloadRequestUrl(const std::string& reloadUrl,
  * \return false when either required value is missing, or a value isn't what it should be.
  */
 bool ParseReloadReply(const std::string& body, ReloadInfo& info);
+
+/*!
+ * \brief Asks the caller for a reload: GETs its reload address and reads the reply.
+ * \return false when the request fails or the reply can't be read.
+ */
+bool RequestReload(net::Transport& transport,
+                   const std::string& reloadUrl,
+                   ReloadReason reason,
+                   const std::string& token,
+                   ReloadInfo& info);
 
 } // namespace sabr

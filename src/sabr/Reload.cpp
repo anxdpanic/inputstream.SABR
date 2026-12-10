@@ -6,6 +6,7 @@
 
 #include "Reload.h"
 
+#include "net/ReadBody.h"
 #include "util/Base64.h"
 #include "util/Query.h"
 
@@ -38,6 +39,9 @@ std::string PercentEncode(const std::string& text)
   }
   return out;
 }
+
+// A reload reply holds an address and a config of a few kilobytes.
+constexpr size_t MAX_REPLY = 1024 * 1024;
 
 const char* ReasonName(ReloadReason reason)
 {
@@ -92,6 +96,18 @@ bool ParseReloadReply(const std::string& body, ReloadInfo& info)
   info.url = *url;
   info.poToken.clear();
   return !token || util::DecodeBase64(*token, info.poToken);
+}
+
+bool RequestReload(net::Transport& transport,
+                   const std::string& reloadUrl,
+                   ReloadReason reason,
+                   const std::string& token,
+                   ReloadInfo& info)
+{
+  const std::unique_ptr<net::ResponseStream> reply =
+      transport.Get(ReloadRequestUrl(reloadUrl, reason, token));
+  std::string body;
+  return reply && net::ReadBody(*reply, MAX_REPLY, body) && ParseReloadReply(body, info);
 }
 
 } // namespace sabr
