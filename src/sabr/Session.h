@@ -1,0 +1,139 @@
+/*
+ *  Copyright (C) 2026 inputstream.sabr
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSE for more information.
+ */
+
+#pragma once
+
+#include "ContextStore.h"
+#include "FormatState.h"
+#include "Messages.h"
+#include "Request.h"
+#include "SegmentSink.h"
+#include "net/Transport.h"
+#include "ump/PartParser.h"
+
+#include <atomic>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace sabr
+{
+
+/*! \brief What a caller hands the add-on to play one video through SABR. */
+struct SessionConfig
+{
+  std::string url;
+  std::vector<uint8_t> ustreamerConfig;
+  FormatId audioFormat;
+  FormatId videoFormat;
+  ClientInfo client;
+  std::vector<uint8_t> poToken;
+};
+
+/*! \brief How one request went. */
+enum class FetchResult
+{
+  OK,
+  RETRY,
+  FATAL,
+};
+
+/*!
+ * \brief One SABR playback: sends requests and turns replies into segments.
+ *
+ * Each Fetch() sends one VideoPlaybackAbrRequest reporting what the player holds, reads the UMP reply
+ * as it arrives, and hands every complete new segment to the sink. Between requests it keeps what the
+ * server asked for: the playback cookie, SABR contexts, a redirected address, the backoff before the
+ * next request, and how far ahead to buffer.
+ *
+ * Fetch(), Seek() and the getters belong to one thread; SetPlayerTime() may be called from another.
+ */
+class Session
+{
+public:
+  Session(SessionConfig config, net::Transport& transport);
+
+  /*!
+   * \brief Sends one request and delivers the segments in its reply.
+   * \return OK, including when the reply held no media; RETRY when the request or reply failed in a
+   *         way worth trying again; FATAL when the server refused playback. Error() says why.
+   */
+  FetchResult Fetch(SegmentSink& sink);
+
+  /*! \brief Where playback is now, so the server paces what it sends. */
+  void SetPlayerTime(int64_t timeMs) { m_playerTimeMs = timeMs; }
+
+  /*! \brief Moves playback: what is held is forgotten and the next request starts at timeMs. */
+  void Seek(int64_t timeMs);
+
+  /*! \brief Whether every format has been received to its end. */
+  bool Finished() const;
+
+  /*! \brief How far both formats are held, in milliseconds; 0 before any media arrived. */
+  int64_t BufferedEndMs() const;
+
+  /*! \brief The video's length from the formats' metadata; 0 until that arrives. */
+  int64_t DurationMs() const;
+
+  /*! \brief How long the server asked to wait before the next request. */
+  int32_t BackoffMs() const { return m_backoffMs; }
+
+  /*! \brief How far ahead of playback to keep requesting. */
+  int32_t TargetReadaheadMs() const;
+
+  /*! \brief Why playback stopped, after Fetch() returned false. */
+  const std::string& Error() const { return m_error; }
+
+  const FormatState& Audio() const { return m_audio; }
+  const FormatState& Video() const { return m_video; }
+
+private:
+  struct PendingSegment
+  {
+    MediaHeader header;
+    std::vector<uint8_t> data;
+  };
+
+  AbrRequest BuildRequest() const;
+  std::vector<BufferedRange> BufferedRanges() const;
+  std::vector<FormatId> InitializedFormats() const;
+  std::string RequestUrl();
+  FetchResult ReadReply(net::ResponseStream& reply, SegmentSink& sink);
+  bool HandlePart(const ump::Part& part, SegmentSink& sink);
+
+  bool OnMediaHeader(const std::vector<uint8_t>& payload);
+  bool OnMedia(const std::vector<uint8_t>& payload);
+  bool OnMediaEnd(const std::vector<uint8_t>& payload, SegmentSink& sink);
+  bool OnFormatInitializationMetadata(const std::vector<uint8_t>& payload);
+  bool OnNextRequestPolicy(const std::vector<uint8_t>& payload);
+  bool OnSabrRedirect(const std::vector<uint8_t>& payload);
+  bool OnSabrError(const std::vector<uint8_t>& payload);
+  bool OnSabrSeek(const std::vector<uint8_t>& payload);
+  bool OnStreamProtectionStatus(const std::vector<uint8_t>& payload);
+  bool OnSabrContextUpdate(const std::vector<uint8_t>& payload);
+  bool OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload);
+
+  void Deliver(const PendingSegment& segment, SegmentSink& sink);
+  FormatState* FindFormat(int32_t itag);
+  bool Fail(const std::string& message);
+
+  SessionConfig m_config;
+  net::Transport& m_transport;
+  std::string m_url;
+  int m_requestNumber = 0;
+  FormatState m_audio;
+  FormatState m_video;
+  ContextStore m_contexts;
+  std::vector<uint8_t> m_playbackCookie;
+  NextRequestPolicy m_policy;
+  int32_t m_backoffMs = 0;
+  std::atomic<int64_t> m_playerTimeMs{0};
+  std::map<uint32_t, PendingSegment> m_pending;
+  std::string m_error;
+};
+
+} // namespace sabr

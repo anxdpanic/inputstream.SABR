@@ -12,6 +12,7 @@ set(TEST_SOURCES
   sabr/FormatStateTest.cpp
   sabr/MessagesTest.cpp
   sabr/RequestTest.cpp
+  sabr/SessionTest.cpp
   ump/PartParserTest.cpp
 )
 

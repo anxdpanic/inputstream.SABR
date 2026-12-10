@@ -19,6 +19,7 @@ set(CORE_SOURCES
   src/sabr/FormatState.cpp
   src/sabr/Messages.cpp
   src/sabr/Request.cpp
+  src/sabr/Session.cpp
   src/ump/PartParser.cpp
 )
 
@@ -26,6 +27,7 @@ set(CORE_HEADERS
   src/mp4/Boxes.h
   src/mp4/Fragment.h
   src/mp4/InitSegment.h
+  src/net/Transport.h
   src/protobuf/Reader.h
   src/protobuf/WireType.h
   src/protobuf/Writer.h
@@ -33,6 +35,8 @@ set(CORE_HEADERS
   src/sabr/FormatState.h
   src/sabr/Messages.h
   src/sabr/Request.h
+  src/sabr/SegmentSink.h
+  src/sabr/Session.h
   src/ump/PartParser.h
   src/ump/PartType.h
 )
