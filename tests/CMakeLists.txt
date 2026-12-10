@@ -5,6 +5,7 @@ include(GoogleTest)
 set(TEST_SOURCES
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
+  sabr/MessagesTest.cpp
   ump/PartParserTest.cpp
 )
 

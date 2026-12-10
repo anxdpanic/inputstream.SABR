@@ -1,0 +1,258 @@
+/*
+ *  Copyright (C) 2026 inputstream.sabr
+ *  SPDX-License-Identifier: GPL-2.0-or-later
+ *  See LICENSE for more information.
+ */
+
+#include "Messages.h"
+
+#include "protobuf/Reader.h"
+#include "ump/PartParser.h"
+
+namespace sabr
+{
+
+using protobuf::Field;
+using protobuf::Reader;
+
+namespace
+{
+
+/*! Calls handle(field) for each field of a message; false when the message is malformed. */
+template<typename Handler>
+bool ForEachField(Reader reader, Handler handle)
+{
+  Field field;
+  while (reader.Next(field))
+    handle(field);
+  return !reader.Failed();
+}
+
+template<typename Handler>
+bool ForEachField(const std::vector<uint8_t>& payload, Handler handle)
+{
+  return ForEachField(Reader(payload), handle);
+}
+
+bool DecodeFormatId(const Field& field, FormatId& id)
+{
+  return ForEachField(field.Message(),
+                      [&id](const Field& f)
+                      {
+                        if (f.number == 1)
+                          id.itag = static_cast<int32_t>(f.value);
+                        else if (f.number == 2)
+                          id.lastModified = f.value;
+                        else if (f.number == 3)
+                          id.xtags = f.String();
+                      });
+}
+
+bool DecodeTimeRange(const Field& field, TimeRange& range)
+{
+  return ForEachField(field.Message(),
+                      [&range](const Field& f)
+                      {
+                        if (f.number == 1)
+                          range.startTicks = static_cast<int64_t>(f.value);
+                        else if (f.number == 2)
+                          range.durationTicks = static_cast<int64_t>(f.value);
+                        else if (f.number == 3)
+                          range.timescale = static_cast<int32_t>(f.value);
+                      });
+}
+
+} // namespace
+
+bool FormatId::operator==(const FormatId& other) const
+{
+  return itag == other.itag && lastModified == other.lastModified && xtags == other.xtags;
+}
+
+int64_t SabrSeek::TimeMs() const
+{
+  return timescale ? seekMediaTime * 1000 / timescale : 0;
+}
+
+bool DecodeMediaHeader(const std::vector<uint8_t>& payload, MediaHeader& header)
+{
+  bool nestedOk = true;
+  const bool ok = ForEachField(payload,
+                               [&](const Field& f)
+                               {
+                                 switch (f.number)
+                                 {
+                                   case 1:
+                                     header.headerId = static_cast<uint32_t>(f.value);
+                                     break;
+                                   case 2:
+                                     header.videoId = f.String();
+                                     break;
+                                   case 3:
+                                     header.itag = static_cast<int32_t>(f.value);
+                                     break;
+                                   case 4:
+                                     header.lastModified = f.value;
+                                     break;
+                                   case 5:
+                                     header.xtags = f.String();
+                                     break;
+                                   case 7:
+                                     header.compression = static_cast<int32_t>(f.value);
+                                     break;
+                                   case 8:
+                                     header.isInitSegment = f.value != 0;
+                                     break;
+                                   case 9:
+                                     header.sequenceNumber = static_cast<int32_t>(f.value);
+                                     break;
+                                   case 11:
+                                     header.startMs = static_cast<int64_t>(f.value);
+                                     break;
+                                   case 12:
+                                     header.durationMs = static_cast<int64_t>(f.value);
+                                     break;
+                                   case 13:
+                                     nestedOk = DecodeFormatId(f, header.formatId) && nestedOk;
+                                     break;
+                                   case 14:
+                                     header.contentLength = static_cast<int64_t>(f.value);
+                                     break;
+                                   case 15:
+                                     nestedOk = DecodeTimeRange(f, header.timeRange) && nestedOk;
+                                     break;
+                                 }
+                               });
+  return ok && nestedOk;
+}
+
+bool DecodeFormatInitializationMetadata(const std::vector<uint8_t>& payload,
+                                        FormatInitializationMetadata& metadata)
+{
+  bool nestedOk = true;
+  const bool ok = ForEachField(payload,
+                               [&](const Field& f)
+                               {
+                                 if (f.number == 1)
+                                   metadata.videoId = f.String();
+                                 else if (f.number == 2)
+                                   nestedOk = DecodeFormatId(f, metadata.formatId) && nestedOk;
+                                 else if (f.number == 3)
+                                   metadata.endTimeMs = static_cast<int64_t>(f.value);
+                                 else if (f.number == 4)
+                                   metadata.endSegmentNumber = static_cast<int64_t>(f.value);
+                                 else if (f.number == 5)
+                                   metadata.mimeType = f.String();
+                               });
+  return ok && nestedOk;
+}
+
+bool DecodeNextRequestPolicy(const std::vector<uint8_t>& payload, NextRequestPolicy& policy)
+{
+  return ForEachField(payload,
+                      [&policy](const Field& f)
+                      {
+                        if (f.number == 1)
+                          policy.targetAudioReadaheadMs = static_cast<int32_t>(f.value);
+                        else if (f.number == 2)
+                          policy.targetVideoReadaheadMs = static_cast<int32_t>(f.value);
+                        else if (f.number == 4)
+                          policy.backoffTimeMs = static_cast<int32_t>(f.value);
+                        else if (f.number == 7)
+                          policy.playbackCookie = f.Bytes();
+                      });
+}
+
+bool DecodeSabrRedirect(const std::vector<uint8_t>& payload, SabrRedirect& redirect)
+{
+  return ForEachField(payload,
+                      [&redirect](const Field& f)
+                      {
+                        if (f.number == 1)
+                          redirect.url = f.String();
+                      });
+}
+
+bool DecodeSabrError(const std::vector<uint8_t>& payload, SabrError& error)
+{
+  return ForEachField(payload,
+                      [&error](const Field& f)
+                      {
+                        if (f.number == 1)
+                          error.type = f.String();
+                        else if (f.number == 2)
+                          error.code = static_cast<int32_t>(f.value);
+                      });
+}
+
+bool DecodeSabrSeek(const std::vector<uint8_t>& payload, SabrSeek& seek)
+{
+  return ForEachField(payload,
+                      [&seek](const Field& f)
+                      {
+                        if (f.number == 1)
+                          seek.seekMediaTime = static_cast<int64_t>(f.value);
+                        else if (f.number == 2)
+                          seek.timescale = static_cast<int32_t>(f.value);
+                      });
+}
+
+bool DecodeStreamProtectionStatus(const std::vector<uint8_t>& payload,
+                                  StreamProtectionStatus& status)
+{
+  return ForEachField(payload,
+                      [&status](const Field& f)
+                      {
+                        if (f.number == 1)
+                          status.status = static_cast<int32_t>(f.value);
+                        else if (f.number == 2)
+                          status.maxRetries = static_cast<int32_t>(f.value);
+                      });
+}
+
+bool DecodeSabrContextUpdate(const std::vector<uint8_t>& payload, SabrContextUpdate& update)
+{
+  return ForEachField(payload,
+                      [&update](const Field& f)
+                      {
+                        if (f.number == 1)
+                          update.type = static_cast<int32_t>(f.value);
+                        else if (f.number == 2)
+                          update.scope = static_cast<int32_t>(f.value);
+                        else if (f.number == 3)
+                          update.value = f.Bytes();
+                        else if (f.number == 4)
+                          update.sendByDefault = f.value != 0;
+                        else if (f.number == 5)
+                          update.writePolicy = static_cast<int32_t>(f.value);
+                      });
+}
+
+bool DecodeSabrContextSendingPolicy(const std::vector<uint8_t>& payload,
+                                    SabrContextSendingPolicy& policy)
+{
+  return ForEachField(payload,
+                      [&policy](const Field& f)
+                      {
+                        if (f.number == 1)
+                          policy.startPolicy.push_back(static_cast<int32_t>(f.value));
+                        else if (f.number == 2)
+                          policy.stopPolicy.push_back(static_cast<int32_t>(f.value));
+                        else if (f.number == 3)
+                          policy.discardPolicy.push_back(static_cast<int32_t>(f.value));
+                      });
+}
+
+bool DecodeMediaChunk(const std::vector<uint8_t>& payload, MediaChunk& chunk)
+{
+  if (payload.empty())
+    return false;
+  const size_t length = ump::VarintLength(payload[0]);
+  if (payload.size() < length)
+    return false;
+  chunk.headerId = static_cast<uint32_t>(ump::DecodeVarint(payload.data()));
+  chunk.dataOffset = length;
+  return true;
+}
+
+} // namespace sabr
