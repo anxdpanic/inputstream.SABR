@@ -18,6 +18,13 @@ namespace
 
 constexpr const char* PREFIX = "inputstream.sabr.";
 
+/*! Sets an error naming the property; returns false so callers can return it. */
+bool PropertyError(ErrorKind kind, const char* name, Error& error)
+{
+  error = Error{kind, std::string(PREFIX) + name};
+  return false;
+}
+
 /*! A property's value, or nullptr when the caller didn't set it (or set it empty). */
 const std::string* Find(const std::map<std::string, std::string>& properties, const char* name)
 {
@@ -35,14 +42,11 @@ bool ParseNumber(std::string_view text, Number& value)
 bool ReadRequired(const std::map<std::string, std::string>& properties,
                   const char* name,
                   std::string& value,
-                  std::string& error)
+                  Error& error)
 {
   const std::string* found = Find(properties, name);
   if (!found)
-  {
-    error = std::string("missing ") + PREFIX + name;
-    return false;
-  }
+    return PropertyError(ErrorKind::PROPERTY_MISSING, name, error);
   value = *found;
   return true;
 }
@@ -50,31 +54,29 @@ bool ReadRequired(const std::map<std::string, std::string>& properties,
 bool ReadBase64(const std::string& text,
                 const char* name,
                 std::vector<uint8_t>& value,
-                std::string& error)
+                Error& error)
 {
   if (util::DecodeBase64(text, value))
     return true;
-  error = std::string(PREFIX) + name + " isn't base64";
-  return false;
+  return PropertyError(ErrorKind::PROPERTY_MALFORMED, name, error);
 }
 
 bool ReadFormat(const std::map<std::string, std::string>& properties,
                 const char* name,
                 FormatId& format,
-                std::string& error)
+                Error& error)
 {
   std::string text;
   if (!ReadRequired(properties, name, text, error))
     return false;
   if (ParseFormatId(text, format))
     return true;
-  error = std::string(PREFIX) + name + " isn't itag:lastModified[:xtags]";
-  return false;
+  return PropertyError(ErrorKind::PROPERTY_MALFORMED, name, error);
 }
 
 bool ReadClient(const std::map<std::string, std::string>& properties,
                 ClientInfo& client,
-                std::string& error)
+                Error& error)
 {
   std::string name;
   if (!ReadRequired(properties, "client_name", name, error) ||
@@ -82,14 +84,13 @@ bool ReadClient(const std::map<std::string, std::string>& properties,
     return false;
   if (ParseNumber(name, client.clientName))
     return true;
-  error = std::string(PREFIX) + "client_name isn't a number";
-  return false;
+  return PropertyError(ErrorKind::PROPERTY_MALFORMED, "client_name", error);
 }
 
 bool ReadOptionalBase64(const std::map<std::string, std::string>& properties,
                         const char* name,
                         std::vector<uint8_t>& value,
-                        std::string& error)
+                        Error& error)
 {
   const std::string* found = Find(properties, name);
   return !found || ReadBase64(*found, name, value, error);
@@ -114,11 +115,11 @@ bool ParseFormatId(const std::string& text, FormatId& format)
 bool ReadProperties(const std::string& url,
                     const std::map<std::string, std::string>& properties,
                     PlaybackProperties& out,
-                    std::string& error)
+                    Error& error)
 {
   if (url.empty())
   {
-    error = "no SABR address";
+    error = Error{ErrorKind::NO_ADDRESS, ""};
     return false;
   }
   out.session.url = url;

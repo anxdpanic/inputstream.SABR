@@ -73,10 +73,10 @@ bool Downloader::WaitForTracks(std::chrono::milliseconds timeout)
 bool Downloader::Failed() const
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  return !m_error.empty();
+  return m_error.IsSet();
 }
 
-std::string Downloader::Error() const
+sabr::Error Downloader::Error() const
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   return m_error;
@@ -87,7 +87,7 @@ void Downloader::Run()
   while (!m_stop)
   {
     if (m_session.Finished())
-      return Finish("");
+      return Finish({});
     if (!NeedsMore())
     {
       Pause(m_timing.idlePause);
@@ -134,7 +134,7 @@ bool Downloader::Pause(std::chrono::milliseconds duration)
   return !m_stop;
 }
 
-void Downloader::Finish(const std::string& error)
+void Downloader::Finish(const sabr::Error& error)
 {
   {
     std::lock_guard<std::mutex> lock(m_mutex);

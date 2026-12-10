@@ -19,6 +19,7 @@ set(CORE_SOURCES
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
   src/sabr/ContextStore.cpp
+  src/sabr/Error.cpp
   src/sabr/FormatState.cpp
   src/sabr/Messages.cpp
   src/sabr/Properties.cpp
@@ -41,6 +42,7 @@ set(CORE_HEADERS
   src/protobuf/WireType.h
   src/protobuf/Writer.h
   src/sabr/ContextStore.h
+  src/sabr/Error.h
   src/sabr/FormatState.h
   src/sabr/Messages.h
   src/sabr/Properties.h

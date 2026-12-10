@@ -7,6 +7,7 @@
 #pragma once
 
 #include "ContextStore.h"
+#include "Error.h"
 #include "FormatState.h"
 #include "Messages.h"
 #include "Request.h"
@@ -86,7 +87,7 @@ public:
   int32_t TargetReadaheadMs() const;
 
   /*! \brief Why playback stopped, after Fetch() returned false. */
-  const std::string& Error() const { return m_error; }
+  const sabr::Error& Error() const { return m_error; }
 
   const FormatState& Audio() const { return m_audio; }
   const FormatState& Video() const { return m_video; }
@@ -119,7 +120,7 @@ private:
 
   void Deliver(const PendingSegment& segment, SegmentSink& sink);
   FormatState* FindFormat(int32_t itag);
-  bool Fail(const std::string& message);
+  bool Fail(ErrorKind kind, const std::string& detail = "");
 
   SessionConfig m_config;
   net::Transport& m_transport;
@@ -133,7 +134,7 @@ private:
   int32_t m_backoffMs = 0;
   std::atomic<int64_t> m_playerTimeMs{0};
   std::map<uint32_t, PendingSegment> m_pending;
-  std::string m_error;
+  sabr::Error m_error;
 };
 
 } // namespace sabr

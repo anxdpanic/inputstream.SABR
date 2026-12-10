@@ -8,6 +8,7 @@
 
 #include "Packet.h"
 #include "TrackBuffer.h"
+#include "sabr/Error.h"
 #include "sabr/SegmentSink.h"
 
 #include <chrono>
@@ -64,19 +65,19 @@ public:
 
   /*! \brief Whether a segment couldn't be read; Error() says which. */
   bool Failed() const;
-  std::string Error() const;
+  sabr::Error Error() const;
 
 private:
   TrackBuffer* BufferFor(const FormatId& format);
   bool TakeNext(Packet& packet);
-  void Fail(const std::string& message);
+  void Fail(const std::string& segment);
 
   FormatId m_audioFormat;
   FormatId m_videoFormat;
   TrackBuffer m_audio{STREAM_AUDIO};
   TrackBuffer m_video{STREAM_VIDEO};
   bool m_ended = false;
-  std::string m_error;
+  sabr::Error m_error;
   mutable std::mutex m_mutex;
   std::condition_variable m_arrived;
 };

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "Error.h"
 #include "Session.h"
 
 #include <map>
@@ -33,13 +34,13 @@ struct PlaybackProperties
  * | `user_agent` | the User-Agent to send (optional) |
  *
  * \param url The SABR address (the ListItem's path).
- * \param error Set to what is missing or malformed when reading fails.
+ * \param error Set when reading fails: the property missing or malformed, or that there is no address.
  * \return false when a required property is missing or a value is malformed.
  */
 bool ReadProperties(const std::string& url,
                     const std::map<std::string, std::string>& properties,
                     PlaybackProperties& out,
-                    std::string& error);
+                    Error& error);
 
 /*! \brief Reads `itag:lastModified[:xtags]`; false when the itag or lastModified isn't a number. */
 bool ParseFormatId(const std::string& text, FormatId& format);

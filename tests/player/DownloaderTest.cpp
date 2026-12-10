@@ -108,7 +108,8 @@ TEST(PlayerDownloader, StopsOnAFatalError)
   rig.downloader.Start();
   EXPECT_FALSE(rig.downloader.WaitForTracks(5000ms));
   EXPECT_EQ(Drain(rig.demuxer), 0);
-  EXPECT_NE(rig.downloader.Error().find("sabr.malformed_config"), std::string::npos);
+  EXPECT_EQ(rig.downloader.Error().kind, ErrorKind::SERVER_REFUSED);
+  EXPECT_EQ(rig.downloader.Error().detail, "sabr.malformed_config (0)");
 }
 
 TEST(PlayerDownloader, RetriesThenGivesUp)
@@ -116,7 +117,7 @@ TEST(PlayerDownloader, RetriesThenGivesUp)
   Rig rig;
   rig.downloader.Start();
   EXPECT_EQ(Drain(rig.demuxer), 0);
-  EXPECT_TRUE(rig.downloader.Failed());
+  EXPECT_EQ(rig.downloader.Error().kind, ErrorKind::REQUEST_FAILED);
   EXPECT_EQ(rig.transport.urls.size(), 4u);
 }
 

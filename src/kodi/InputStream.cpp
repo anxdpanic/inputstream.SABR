@@ -68,7 +68,7 @@ bool CInputStream::Open(const kodi::addon::InputstreamProperty& props)
   if (!m_downloader->WaitForTracks(TRACK_TIMEOUT))
   {
     ReportError(m_downloader->Failed() ? m_downloader->Error()
-                                       : "the streams' init segments didn't arrive in time");
+                                       : Error{ErrorKind::TRACKS_TIMEOUT, ""});
     Close();
     return false;
   }
@@ -146,7 +146,7 @@ int CInputStream::GetTotalTime()
 bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
 {
   PlaybackProperties playback;
-  std::string error;
+  Error error;
   if (!ReadProperties(props.GetURL(), props.GetProperties(), playback, error))
   {
     ReportError(error);
@@ -170,8 +170,9 @@ bool CInputStream::CheckCodecs()
     m_demuxer->Track(stream, track);
     if (track.codec.empty())
     {
-      ReportError(std::string("the ") + (stream == demux::STREAM_VIDEO ? "video" : "audio") +
-                  " format's codec isn't supported");
+      ReportError(Error{stream == demux::STREAM_VIDEO ? ErrorKind::VIDEO_CODEC_UNSUPPORTED
+                                                      : ErrorKind::AUDIO_CODEC_UNSUPPORTED,
+                        ""});
       return false;
     }
   }
@@ -196,8 +197,9 @@ DEMUX_PACKET* CInputStream::ToDemuxPacket(const demux::Packet& packet)
   return out;
 }
 
-void CInputStream::ReportError(const std::string& message)
+void CInputStream::ReportError(const Error& error)
 {
+  const std::string message = Describe(error);
   kodi::Log(ADDON_LOG_ERROR, "%s%s", LOG_PREFIX, message.c_str());
   kodi::QueueNotification(QUEUE_ERROR, "InputStream SABR", message);
 }

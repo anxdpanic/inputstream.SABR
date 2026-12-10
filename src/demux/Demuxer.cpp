@@ -19,7 +19,7 @@ void Demuxer::OnInitSegment(const FormatId& format, const std::vector<uint8_t>& 
   std::lock_guard<std::mutex> lock(m_mutex);
   TrackBuffer* buffer = BufferFor(format);
   if (buffer && !buffer->SetInitSegment(data))
-    Fail("the init segment of itag " + std::to_string(format.itag) + " couldn't be read");
+    Fail("the init segment of itag " + std::to_string(format.itag));
   m_arrived.notify_all();
 }
 
@@ -31,7 +31,7 @@ void Demuxer::OnMediaSegment(const FormatId& format,
   TrackBuffer* buffer = BufferFor(format);
   if (buffer && !buffer->AddMediaSegment(data))
     Fail("segment " + std::to_string(header.sequenceNumber) + " of itag " +
-         std::to_string(format.itag) + " couldn't be read");
+         std::to_string(format.itag));
   m_arrived.notify_all();
 }
 
@@ -85,10 +85,10 @@ void Demuxer::Clear()
 bool Demuxer::Failed() const
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  return !m_error.empty();
+  return m_error.IsSet();
 }
 
-std::string Demuxer::Error() const
+sabr::Error Demuxer::Error() const
 {
   std::lock_guard<std::mutex> lock(m_mutex);
   return m_error;
@@ -116,10 +116,10 @@ bool Demuxer::TakeNext(Packet& packet)
   return true;
 }
 
-void Demuxer::Fail(const std::string& message)
+void Demuxer::Fail(const std::string& segment)
 {
-  if (m_error.empty())
-    m_error = message;
+  if (!m_error.IsSet())
+    m_error = sabr::Error{ErrorKind::UNREADABLE_SEGMENT, segment};
 }
 
 } // namespace sabr::demux

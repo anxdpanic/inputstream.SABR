@@ -183,7 +183,8 @@ TEST(SabrSession, StopsOnSabrError)
   Session session(Config(), transport);
   RecordingSink sink;
   EXPECT_EQ(session.Fetch(sink), FetchResult::FATAL);
-  EXPECT_NE(session.Error().find("sabr.malformed_config"), std::string::npos);
+  EXPECT_EQ(session.Error().kind, ErrorKind::SERVER_REFUSED);
+  EXPECT_EQ(session.Error().detail, "sabr.malformed_config (1)");
 }
 
 TEST(SabrSession, StopsWhenAttestationIsRequired)
@@ -197,7 +198,7 @@ TEST(SabrSession, StopsWhenAttestationIsRequired)
   Session session(Config(), transport);
   RecordingSink sink;
   EXPECT_EQ(session.Fetch(sink), FetchResult::FATAL);
-  EXPECT_NE(session.Error().find("PO token"), std::string::npos);
+  EXPECT_EQ(session.Error().kind, ErrorKind::PO_TOKEN_REQUIRED);
 }
 
 TEST(SabrSession, CarriesOnWhileAttestationIsPending)
@@ -219,6 +220,7 @@ TEST(SabrSession, RetriesWhenTheRequestFails)
   Session session(Config(), transport);
   RecordingSink sink;
   EXPECT_EQ(session.Fetch(sink), FetchResult::RETRY);
+  EXPECT_EQ(session.Error().kind, ErrorKind::REQUEST_FAILED);
 }
 
 TEST(SabrSession, RetriesWhenTheReplyIsCutShort)

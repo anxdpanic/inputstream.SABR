@@ -27,12 +27,18 @@ Properties Complete()
   };
 }
 
-std::string ErrorFor(const Properties& properties)
+Error ErrorFor(const Properties& properties)
 {
   PlaybackProperties out;
-  std::string error;
+  Error error;
   EXPECT_FALSE(ReadProperties(URL, properties, out, error));
   return error;
+}
+
+void ExpectError(const Error& error, ErrorKind kind, const std::string& detail)
+{
+  EXPECT_EQ(error.kind, kind);
+  EXPECT_EQ(error.detail, detail);
 }
 } // namespace
 
@@ -42,8 +48,8 @@ TEST(SabrProperties, ReadsAllProperties)
   properties["inputstream.sabr.po_token"] = "BAU";
   properties["inputstream.sabr.user_agent"] = "com.google.android.youtube/20.10.38";
   PlaybackProperties out;
-  std::string error;
-  ASSERT_TRUE(ReadProperties(URL, properties, out, error)) << error;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, properties, out, error)) << Describe(error);
   EXPECT_EQ(out.session.url, URL);
   EXPECT_EQ(out.session.ustreamerConfig, (Bytes{1, 2, 3}));
   EXPECT_EQ(out.session.audioFormat.itag, 140);
@@ -59,8 +65,8 @@ TEST(SabrProperties, ReadsAllProperties)
 TEST(SabrProperties, LeavesOptionalPropertiesEmpty)
 {
   PlaybackProperties out;
-  std::string error;
-  ASSERT_TRUE(ReadProperties(URL, Complete(), out, error)) << error;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, Complete(), out, error)) << Describe(error);
   EXPECT_TRUE(out.session.poToken.empty());
   EXPECT_TRUE(out.userAgent.empty());
 }
@@ -69,35 +75,36 @@ TEST(SabrProperties, NamesTheMissingProperty)
 {
   Properties properties = Complete();
   properties.erase("inputstream.sabr.video_format");
-  EXPECT_EQ(ErrorFor(properties), "missing inputstream.sabr.video_format");
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MISSING, "inputstream.sabr.video_format");
 }
 
 TEST(SabrProperties, TreatsAnEmptyValueAsMissing)
 {
   Properties properties = Complete();
   properties["inputstream.sabr.client_version"] = "";
-  EXPECT_EQ(ErrorFor(properties), "missing inputstream.sabr.client_version");
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MISSING, "inputstream.sabr.client_version");
 }
 
 TEST(SabrProperties, RejectsMalformedValues)
 {
   Properties properties = Complete();
   properties["inputstream.sabr.ustreamer_config"] = "!!";
-  EXPECT_EQ(ErrorFor(properties), "inputstream.sabr.ustreamer_config isn't base64");
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED,
+              "inputstream.sabr.ustreamer_config");
   properties = Complete();
   properties["inputstream.sabr.client_name"] = "ANDROID";
-  EXPECT_EQ(ErrorFor(properties), "inputstream.sabr.client_name isn't a number");
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED, "inputstream.sabr.client_name");
   properties = Complete();
   properties["inputstream.sabr.audio_format"] = "140";
-  EXPECT_EQ(ErrorFor(properties), "inputstream.sabr.audio_format isn't itag:lastModified[:xtags]");
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED, "inputstream.sabr.audio_format");
 }
 
 TEST(SabrProperties, RequiresAnAddress)
 {
   PlaybackProperties out;
-  std::string error;
+  Error error;
   EXPECT_FALSE(ReadProperties("", Complete(), out, error));
-  EXPECT_EQ(error, "no SABR address");
+  EXPECT_EQ(error.kind, ErrorKind::NO_ADDRESS);
 }
 
 TEST(SabrFormatIdText, ParsesEachForm)

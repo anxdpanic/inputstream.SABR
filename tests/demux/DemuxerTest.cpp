@@ -101,7 +101,8 @@ TEST(DemuxDemuxer, ReportsUnreadableSegments)
   auto demuxer = WithTracks();
   demuxer->OnMediaSegment(VIDEO, {}, {1, 2, 3, 4, 5, 6, 7, 8, 9});
   EXPECT_TRUE(demuxer->Failed());
-  EXPECT_NE(demuxer->Error().find("itag 137"), std::string::npos);
+  EXPECT_EQ(demuxer->Error().kind, ErrorKind::UNREADABLE_SEGMENT);
+  EXPECT_EQ(demuxer->Error().detail, "segment 0 of itag 137");
 }
 
 TEST(DemuxDemuxer, IgnoresOtherFormats)

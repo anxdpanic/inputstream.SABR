@@ -12,6 +12,7 @@ set(TEST_SOURCES
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
   sabr/ContextStoreTest.cpp
+  sabr/ErrorTest.cpp
   sabr/FormatStateTest.cpp
   sabr/MessagesTest.cpp
   sabr/PropertiesTest.cpp

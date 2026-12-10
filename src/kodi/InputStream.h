@@ -9,6 +9,7 @@
 #include "demux/Demuxer.h"
 #include "kodi/KodiTransport.h"
 #include "player/Downloader.h"
+#include "sabr/Error.h"
 #include "sabr/Session.h"
 
 #include <atomic>
@@ -67,7 +68,7 @@ private:
   bool StartDownload(const kodi::addon::InputstreamProperty& props);
   bool CheckCodecs();
   DEMUX_PACKET* ToDemuxPacket(const demux::Packet& packet);
-  void ReportError(const std::string& message);
+  void ReportError(const Error& error);
 
   std::unique_ptr<KodiTransport> m_transport;
   std::unique_ptr<Session> m_session;

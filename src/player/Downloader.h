@@ -58,14 +58,14 @@ public:
   int64_t DurationMs() const { return m_durationMs; }
 
   bool Failed() const;
-  std::string Error() const;
+  sabr::Error Error() const;
 
 private:
   void Run();
   bool NeedsMore() const;
   bool HandleResult(FetchResult result);
   bool Pause(std::chrono::milliseconds duration);
-  void Finish(const std::string& error);
+  void Finish(const sabr::Error& error);
 
   Session& m_session;
   demux::Demuxer& m_demuxer;
@@ -75,7 +75,7 @@ private:
   std::atomic<int64_t> m_playerTimeMs{0};
   std::atomic<int64_t> m_durationMs{0};
   int m_retries = 0;
-  std::string m_error;
+  sabr::Error m_error;
   mutable std::mutex m_mutex;
   std::condition_variable m_wake;
 };

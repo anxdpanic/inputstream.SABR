@@ -39,7 +39,7 @@ FetchResult Session::Fetch(SegmentSink& sink)
   std::unique_ptr<net::ResponseStream> reply = m_transport.Post(RequestUrl(), body);
   if (!reply)
   {
-    Fail("the SABR request failed");
+    Fail(ErrorKind::REQUEST_FAILED);
     return FetchResult::RETRY;
   }
   return ReadReply(*reply, sink);
@@ -140,7 +140,7 @@ FetchResult Session::ReadReply(net::ResponseStream& reply, SegmentSink& sink)
   }
   if (read < 0 || parser.Pending() > 0)
   {
-    Fail("the SABR reply was cut short");
+    Fail(ErrorKind::REPLY_CUT_SHORT);
     return FetchResult::RETRY;
   }
   return FetchResult::OK;
@@ -167,7 +167,7 @@ bool Session::HandlePart(const ump::Part& part, SegmentSink& sink)
     case ump::PART_SABR_SEEK:
       return OnSabrSeek(part.payload);
     case ump::PART_RELOAD_PLAYER_RESPONSE:
-      return Fail("YouTube asked for a new player response");
+      return Fail(ErrorKind::RELOAD_REQUIRED);
     case ump::PART_STREAM_PROTECTION_STATUS:
       return OnStreamProtectionStatus(part.payload);
     case ump::PART_SABR_CONTEXT_UPDATE:
@@ -183,9 +183,9 @@ bool Session::OnMediaHeader(const std::vector<uint8_t>& payload)
 {
   MediaHeader header;
   if (!DecodeMediaHeader(payload, header))
-    return Fail("a SABR media header was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "media header");
   if (header.compression != 0)
-    return Fail("compressed SABR segments aren't supported");
+    return Fail(ErrorKind::COMPRESSED_SEGMENTS);
   m_pending[header.headerId] = PendingSegment{header, {}};
   return true;
 }
@@ -194,7 +194,7 @@ bool Session::OnMedia(const std::vector<uint8_t>& payload)
 {
   MediaChunk chunk;
   if (!DecodeMediaChunk(payload, chunk))
-    return Fail("a SABR media part was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "media part");
   const auto pending = m_pending.find(chunk.headerId);
   if (pending != m_pending.end())
     pending->second.data.insert(pending->second.data.end(), payload.begin() + chunk.dataOffset,
@@ -206,7 +206,7 @@ bool Session::OnMediaEnd(const std::vector<uint8_t>& payload, SegmentSink& sink)
 {
   MediaChunk chunk;
   if (!DecodeMediaChunk(payload, chunk))
-    return Fail("a SABR media end was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "media end");
   const auto pending = m_pending.find(chunk.headerId);
   if (pending == m_pending.end())
     return true;
@@ -238,7 +238,7 @@ bool Session::OnFormatInitializationMetadata(const std::vector<uint8_t>& payload
 {
   FormatInitializationMetadata metadata;
   if (!DecodeFormatInitializationMetadata(payload, metadata))
-    return Fail("SABR format metadata was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "format metadata");
   if (FormatState* format = FindFormat(metadata.formatId.itag))
     format->SetMetadata(metadata);
   return true;
@@ -248,7 +248,7 @@ bool Session::OnNextRequestPolicy(const std::vector<uint8_t>& payload)
 {
   NextRequestPolicy policy;
   if (!DecodeNextRequestPolicy(payload, policy))
-    return Fail("a SABR request policy was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "request policy");
   m_policy = policy;
   m_backoffMs = policy.backoffTimeMs;
   if (!policy.playbackCookie.empty())
@@ -260,7 +260,7 @@ bool Session::OnSabrRedirect(const std::vector<uint8_t>& payload)
 {
   SabrRedirect redirect;
   if (!DecodeSabrRedirect(payload, redirect) || redirect.url.empty())
-    return Fail("a SABR redirect was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "redirect");
   m_url = redirect.url;
   return true;
 }
@@ -269,15 +269,14 @@ bool Session::OnSabrError(const std::vector<uint8_t>& payload)
 {
   SabrError error;
   DecodeSabrError(payload, error);
-  return Fail("YouTube refused the SABR request: " + error.type + " (" +
-              std::to_string(error.code) + ")");
+  return Fail(ErrorKind::SERVER_REFUSED, error.type + " (" + std::to_string(error.code) + ")");
 }
 
 bool Session::OnSabrSeek(const std::vector<uint8_t>& payload)
 {
   SabrSeek seek;
   if (!DecodeSabrSeek(payload, seek))
-    return Fail("a SABR seek was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "seek");
   Seek(seek.TimeMs());
   return true;
 }
@@ -286,9 +285,9 @@ bool Session::OnStreamProtectionStatus(const std::vector<uint8_t>& payload)
 {
   StreamProtectionStatus status;
   if (!DecodeStreamProtectionStatus(payload, status))
-    return Fail("a SABR protection status was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "protection status");
   if (status.status == ATTESTATION_REQUIRED)
-    return Fail("YouTube wants a PO token for this stream");
+    return Fail(ErrorKind::PO_TOKEN_REQUIRED);
   return true;
 }
 
@@ -296,7 +295,7 @@ bool Session::OnSabrContextUpdate(const std::vector<uint8_t>& payload)
 {
   SabrContextUpdate update;
   if (!DecodeSabrContextUpdate(payload, update))
-    return Fail("a SABR context update was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "context update");
   m_contexts.Update(update);
   return true;
 }
@@ -305,7 +304,7 @@ bool Session::OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload)
 {
   SabrContextSendingPolicy policy;
   if (!DecodeSabrContextSendingPolicy(payload, policy))
-    return Fail("a SABR context policy was malformed");
+    return Fail(ErrorKind::MALFORMED_REPLY, "context policy");
   m_contexts.ApplyPolicy(policy);
   return true;
 }
@@ -319,9 +318,9 @@ FormatState* Session::FindFormat(int32_t itag)
   return nullptr;
 }
 
-bool Session::Fail(const std::string& message)
+bool Session::Fail(ErrorKind kind, const std::string& detail)
 {
-  m_error = message;
+  m_error = sabr::Error{kind, detail};
   return false;
 }
 
