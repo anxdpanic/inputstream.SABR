@@ -5,8 +5,9 @@
 Runs inside Kodi. It borrows the installed plugin.video.youtube's InnerTube code to ask a client
 (an app client signed out, or the TV client signed in) for the video's player response, offers every
 H.264 or AV1 video format with AAC audio (MP4), or every VP9 one with Opus (WebM), SDR or HDR, up to a
-height, starting with the smallest so the add-on's quality choice takes over, and plays the response's
-SABR address with the ListItem properties inputstream.sabr reads.
+height, starting with the smallest so the add-on's quality choice takes over, and every audio track (the
+best format of each, the default track first), and plays the response's SABR address with the ListItem
+properties inputstream.sabr reads.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
@@ -16,6 +17,7 @@ signed in with the add-on's sign-in.
 """
 import json
 import sys
+import urllib.parse
 
 import xbmc
 import xbmcaddon
@@ -69,10 +71,29 @@ def codecs_of(fmt):
     return fmt.get('mimeType', '').partition('codecs="')[2].rstrip('"')
 
 
-def pick_audio(formats, mime):
-    """The highest-bitrate audio of a mimeType (audio/mp4 is AAC, audio/webm is Opus)."""
-    audio = [f for f in formats if f.get('mimeType', '').startswith(mime)]
-    return max(audio, key=lambda f: f.get('bitrate', 0), default=None)
+def audio_tracks(formats, mime):
+    """The highest-bitrate audio of a mimeType (audio/mp4 is AAC, audio/webm is Opus) for each audio
+    track, the default track first."""
+    best = {}
+    for fmt in formats:
+        if not fmt.get('mimeType', '').startswith(mime):
+            continue
+        track = fmt.get('audioTrack', {}).get('id', '')
+        if fmt.get('bitrate', 0) > best.get(track, {}).get('bitrate', -1):
+            best[track] = fmt
+    return sorted(best.values(), key=lambda f: not f.get('audioTrack', {}).get('audioIsDefault', True))
+
+
+def track_entry(fmt):
+    """itag:lastModified[:xtags]|trackId|language|flags|name, as inputstream.sabr reads an audio track."""
+    track = fmt.get('audioTrack', {})
+    name = track.get('displayName', '')
+    flags = ''.join(flag for flag, on in (('d', track.get('audioIsDefault')),
+                                           ('o', 'original' in name),
+                                           ('u', 'dubbed' in name)) if on)
+    track_id = track.get('id', '')
+    return '|'.join((format_id(fmt), track_id, track_id.split('.')[0], flags,
+                     urllib.parse.quote(name, safe='')))
 
 
 def video_candidates(formats, matches, max_height):
@@ -94,20 +115,22 @@ def candidate(fmt):
                             fmt.get('height', 0))
 
 
-def list_item(url, config, audio, videos, client):
+def list_item(url, config, audios, videos, client):
     """A ListItem that plays the SABR address through inputstream.sabr."""
     item = xbmcgui.ListItem(path=url)
     item.setContentLookup(False)
     item.setProperty('inputstream', 'inputstream.sabr')
     properties = {
         'ustreamer_config': config,
-        'audio_format': format_id(audio),
+        'audio_format': format_id(audios[0]),
         'video_format': format_id(videos[0]),
         'video_formats': ','.join(candidate(video) for video in videos),
         'client_name': str(client['id']),
         'client_version': client['context']['clientVersion'],
         'user_agent': client['ua'],
     }
+    if audios[0].get('audioTrack'):
+        properties['audio_tracks'] = ','.join(track_entry(audio) for audio in audios)
     for name, value in properties.items():
         item.setProperty('inputstream.sabr.' + name, value)
     return item
@@ -127,17 +150,18 @@ def main(args):
     formats = data.get('adaptiveFormats', [])
     url, config = data.get('serverAbrStreamingUrl'), ustreamer_config(response)
     max_height = int(args[3]) if len(args) > 3 else DEFAULT_MAX_HEIGHT
-    audio, videos = pick_audio(formats, audio_mime), video_candidates(formats, matches, max_height)
+    audios, videos = audio_tracks(formats, audio_mime), video_candidates(formats, matches, max_height)
     summary = {'video': video_id, 'client': client['key'],
                'status': response.get('playabilityStatus', {}).get('status'),
                'sabr_url': bool(url), 'ustreamer_config': bool(config),
-               'audio': audio and format_id(audio), 'audio_mime': audio and audio.get('mimeType'),
+               'audio_tracks': ['%s %s' % (a['itag'], a.get('audioTrack', {}).get('displayName', ''))
+                                for a in audios],
                'video_formats': ['%s %sp %s' % (v['itag'], v.get('height'), codecs_of(v)) for v in videos],
                'reason': response.get('playabilityStatus', {}).get('reason'),
                'sabr_has_n': bool(url) and '&n=' in url}
     write_summary(summary)
-    if url and config and audio and videos:
-        xbmc.Player().play(url, list_item(url, config, audio, videos, client))
+    if url and config and audios and videos:
+        xbmc.Player().play(url, list_item(url, config, audios, videos, client))
 
 
 main(sys.argv[1:])
