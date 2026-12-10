@@ -54,6 +54,10 @@ struct AbrRequest
   int64_t playerTimeMs = 0;
   int32_t viewportWidth = 1920;
   int32_t viewportHeight = 1080;
+  /*! The player's bandwidth estimate in bytes per second; left out when 0. */
+  uint64_t bandwidthEstimate = 0;
+  /*! The height the player has settled on; left out when 0. */
+  int32_t stickyResolution = 0;
   TrackTypes enabledTracks = TRACKS_AUDIO_AND_VIDEO;
   std::vector<uint8_t> ustreamerConfig;
   std::vector<FormatId> initializedFormats;

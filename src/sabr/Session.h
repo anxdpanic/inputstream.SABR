@@ -76,6 +76,15 @@ public:
   /*! \brief Where playback is now, so the server paces what it sends. */
   void SetPlayerTime(int64_t timeMs) { m_playerTimeMs = timeMs; }
 
+  /*!
+   * \brief What the player reports about itself in each request: its bandwidth estimate (bytes per
+   *        second), the display size, and the video height it has settled on. Zeros are left out.
+   */
+  void SetClientState(uint64_t bandwidthEstimate,
+                      int32_t width,
+                      int32_t height,
+                      int32_t stickyHeight);
+
   /*! \brief Moves playback: what is held is forgotten and the next request starts at timeMs. */
   void Seek(int64_t timeMs);
 
@@ -137,6 +146,10 @@ private:
   net::Transport& m_transport;
   std::string m_url;
   ReplyStats m_lastReply;
+  uint64_t m_bandwidthEstimate = 0;
+  int32_t m_viewportWidth = 0;
+  int32_t m_viewportHeight = 0;
+  int32_t m_stickyResolution = 0;
   int m_requestNumber = 0;
   FormatState m_audio;
   FormatState m_video;

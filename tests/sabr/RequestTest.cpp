@@ -73,6 +73,25 @@ TEST(SabrRequest, EncodesTheClientAbrState)
   EXPECT_EQ(state.find(40)->second.value, 1u);
 }
 
+TEST(SabrRequest, LeavesOutAnUnsetEstimateAndResolution)
+{
+  const Bytes body = EncodeAbrRequest(MinimalRequest());
+  const auto state = Fields(Fields(body.data(), body.size()).find(1)->second);
+  EXPECT_EQ(state.count(21), 0u);
+  EXPECT_EQ(state.count(23), 0u);
+}
+
+TEST(SabrRequest, EncodesTheEstimateAndStickyResolution)
+{
+  AbrRequest request = MinimalRequest();
+  request.bandwidthEstimate = 1250000;
+  request.stickyResolution = 1080;
+  const Bytes body = EncodeAbrRequest(request);
+  const auto state = Fields(Fields(body.data(), body.size()).find(1)->second);
+  EXPECT_EQ(state.find(21)->second.value, 1080u);
+  EXPECT_EQ(state.find(23)->second.value, 1250000u);
+}
+
 TEST(SabrRequest, EncodesSelectedFormats)
 {
   const Bytes body = EncodeAbrRequest(MinimalRequest());

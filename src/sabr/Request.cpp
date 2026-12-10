@@ -41,6 +41,10 @@ Writer EncodeClientAbrState(const AbrRequest& request)
   Writer writer;
   writer.Varint(18, static_cast<uint64_t>(request.viewportWidth));
   writer.Varint(19, static_cast<uint64_t>(request.viewportHeight));
+  if (request.stickyResolution)
+    writer.Varint(21, static_cast<uint64_t>(request.stickyResolution));
+  if (request.bandwidthEstimate)
+    writer.Varint(23, request.bandwidthEstimate);
   writer.Varint(28, static_cast<uint64_t>(request.playerTimeMs));
   writer.Varint(40, static_cast<uint64_t>(request.enabledTracks));
   return writer;

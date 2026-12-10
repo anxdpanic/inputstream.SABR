@@ -119,6 +119,21 @@ TEST(SabrSession, DeliversInitAndMediaSegments)
   EXPECT_FALSE(session.Finished());
 }
 
+TEST(SabrSession, ReportsTheClientState)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply()};
+  Session session(Config(), transport);
+  session.SetClientState(1250000, 3840, 2160, 1080);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  const auto state = Fields(Fields(transport.bodies[0]).find(1)->second.Bytes());
+  EXPECT_EQ(state.find(18)->second.value, 3840u);
+  EXPECT_EQ(state.find(19)->second.value, 2160u);
+  EXPECT_EQ(state.find(21)->second.value, 1080u);
+  EXPECT_EQ(state.find(23)->second.value, 1250000u);
+}
+
 TEST(SabrSession, MeasuresEachReply)
 {
   FakeTransport transport;

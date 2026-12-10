@@ -50,6 +50,17 @@ FetchResult Session::Fetch(SegmentSink& sink)
   return result;
 }
 
+void Session::SetClientState(uint64_t bandwidthEstimate,
+                             int32_t width,
+                             int32_t height,
+                             int32_t stickyHeight)
+{
+  m_bandwidthEstimate = bandwidthEstimate;
+  m_viewportWidth = width;
+  m_viewportHeight = height;
+  m_stickyResolution = stickyHeight;
+}
+
 void Session::Seek(int64_t timeMs)
 {
   m_audio.ClearBuffered();
@@ -88,6 +99,13 @@ AbrRequest Session::BuildRequest() const
 {
   AbrRequest request;
   request.playerTimeMs = m_playerTimeMs;
+  if (m_viewportWidth && m_viewportHeight)
+  {
+    request.viewportWidth = m_viewportWidth;
+    request.viewportHeight = m_viewportHeight;
+  }
+  request.bandwidthEstimate = m_bandwidthEstimate;
+  request.stickyResolution = m_stickyResolution;
   request.ustreamerConfig = m_config.ustreamerConfig;
   request.initializedFormats = InitializedFormats();
   request.bufferedRanges = BufferedRanges();
