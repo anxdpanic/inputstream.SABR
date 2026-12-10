@@ -13,6 +13,7 @@ set(CORE_SOURCES
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
   src/sabr/Messages.cpp
+  src/sabr/Request.cpp
   src/ump/PartParser.cpp
 )
 
@@ -21,6 +22,7 @@ set(CORE_HEADERS
   src/protobuf/WireType.h
   src/protobuf/Writer.h
   src/sabr/Messages.h
+  src/sabr/Request.h
   src/ump/PartParser.h
   src/ump/PartType.h
 )

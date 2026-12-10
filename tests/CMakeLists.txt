@@ -6,6 +6,7 @@ set(TEST_SOURCES
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp
   sabr/MessagesTest.cpp
+  sabr/RequestTest.cpp
   ump/PartParserTest.cpp
 )
 
