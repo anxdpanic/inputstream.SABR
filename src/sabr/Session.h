@@ -62,6 +62,7 @@ enum class FetchResult
  * server asked for: the playback cookie, SABR contexts, a redirected address, the backoff before the
  * next request, and how far ahead to buffer. A segment a reply was cut off in is kept, offered in the
  * next request (partial_segments), and continued if the server resumes it from where it stopped.
+ * Gzip-compressed segments are inflated before delivery; other compression is refused.
  *
  * Fetch(), Seek() and the getters belong to one thread; SetPlayerTime() may be called from another.
  */
@@ -176,6 +177,7 @@ private:
   bool OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload);
 
   void Deliver(const PendingSegment& segment, SegmentSink& sink);
+  static bool Uncompress(PendingSegment& segment);
   FormatState* FindFormat(int32_t itag);
   SegmentKind KindOf(const FormatState* format) const;
   bool Fail(ErrorKind kind, const std::string& detail = "");

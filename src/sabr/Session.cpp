@@ -7,6 +7,7 @@
 #include "Session.h"
 
 #include "ump/PartType.h"
+#include "util/Gzip.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -19,6 +20,9 @@ namespace
 constexpr size_t READ_CHUNK = 64 * 1024;
 constexpr int32_t DEFAULT_READAHEAD_MS = 30000;
 constexpr int32_t ATTESTATION_REQUIRED = 3;
+// MediaHeader compression_type values
+constexpr int32_t UNCOMPRESSED = 0;
+constexpr int32_t GZIP = 1;
 // What YouTube's own players add to a SABR address, besides the request number.
 constexpr const char* URL_FLAGS = "&ump=1&srfvp=1&alr=yes";
 } // namespace
@@ -316,7 +320,7 @@ bool Session::OnMediaHeader(const std::vector<uint8_t>& payload)
   MediaHeader header;
   if (!DecodeMediaHeader(payload, header))
     return Fail(ErrorKind::MALFORMED_REPLY, "media header");
-  if (header.compression != 0)
+  if (header.compression != UNCOMPRESSED && header.compression != GZIP)
     return Fail(ErrorKind::COMPRESSED_SEGMENTS);
   m_pending[header.headerId] = ResumeOrStart(header);
   return true;
@@ -342,8 +346,23 @@ bool Session::OnMediaEnd(const std::vector<uint8_t>& payload, SegmentSink& sink)
   const auto pending = m_pending.find(chunk.headerId);
   if (pending == m_pending.end())
     return true;
+  if (!Uncompress(pending->second))
+    return Fail(ErrorKind::MALFORMED_REPLY, "compressed segment");
   Deliver(pending->second, sink);
   m_pending.erase(pending);
+  return true;
+}
+
+/*! Inflates a gzip-compressed segment in place; false when it can't be inflated. */
+bool Session::Uncompress(PendingSegment& segment)
+{
+  if (segment.header.compression != GZIP)
+    return true;
+  std::vector<uint8_t> inflated;
+  if (!util::Gunzip(segment.data, inflated))
+    return false;
+  segment.data = std::move(inflated);
+  segment.header.compression = UNCOMPRESSED;
   return true;
 }
 

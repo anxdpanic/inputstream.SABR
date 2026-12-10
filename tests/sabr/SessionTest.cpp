@@ -11,6 +11,7 @@
 #include "ump/PartType.h"
 
 #include <gtest/gtest.h>
+#include <zlib.h>
 
 using namespace sabr;
 using namespace sabrtest;
@@ -294,13 +295,13 @@ TEST(SabrSession, SeekingForgetsWhatIsHeld)
   EXPECT_EQ(PlayerTime(transport.bodies[1]), 7000u);
 }
 
-TEST(SabrSession, RefusesCompressedSegments)
+TEST(SabrSession, RefusesBrotliSegments)
 {
   Bytes reply;
   Writer header;
   header.Varint(1, 0);
   header.Varint(3, AUDIO_ITAG);
-  header.Varint(7, 1);
+  header.Varint(7, 2);
   AddPart(reply, ump::PART_MEDIA_HEADER, header.Data());
   FakeTransport transport;
   transport.replies = {reply};
@@ -624,4 +625,63 @@ TEST(SabrSession, OffersACutOffSegmentOnlyOnce)
   session.Fetch(sink);
   EXPECT_EQ(Fields(transport.bodies[1]).count(6), 1u);
   EXPECT_EQ(Fields(transport.bodies[2]).count(6), 0u);
+}
+
+namespace
+{
+Bytes GzipBytes(const Bytes& data)
+{
+  z_stream stream{};
+  deflateInit2(&stream, Z_BEST_COMPRESSION, Z_DEFLATED, 16 + MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+  Bytes out(deflateBound(&stream, static_cast<uLong>(data.size())) + 32);
+  stream.next_in = const_cast<Bytef*>(data.data());
+  stream.avail_in = static_cast<uInt>(data.size());
+  stream.next_out = out.data();
+  stream.avail_out = static_cast<uInt>(out.size());
+  deflate(&stream, Z_FINISH);
+  out.resize(stream.total_out);
+  deflateEnd(&stream);
+  return out;
+}
+
+/*! A reply carrying audio segment 1, gzip-compressed, in one MEDIA part. */
+Bytes GzipReply(const Bytes& compressed)
+{
+  Bytes reply;
+  Writer header;
+  header.Varint(1, 0);
+  header.Varint(3, AUDIO_ITAG);
+  header.Varint(7, 1);
+  header.Varint(9, 1);
+  header.Varint(12, 5000);
+  AddPart(reply, ump::PART_MEDIA_HEADER, header.Data());
+  Bytes media{0};
+  media.insert(media.end(), compressed.begin(), compressed.end());
+  AddPart(reply, ump::PART_MEDIA, media);
+  AddPart(reply, ump::PART_MEDIA_END, {0});
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, InflatesGzipSegments)
+{
+  const Bytes segment(5000, 'a');
+  FakeTransport transport;
+  transport.replies = {GzipReply(GzipBytes(segment))};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  ASSERT_EQ(sink.segments.size(), 1u);
+  EXPECT_EQ(sink.segments[0].data, segment);
+}
+
+TEST(SabrSession, StopsOnACorruptGzipSegment)
+{
+  FakeTransport transport;
+  transport.replies = {GzipReply({'n', 'o', 't', ' ', 'g', 'z'})};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::FATAL);
+  EXPECT_EQ(session.Error().kind, ErrorKind::MALFORMED_REPLY);
+  EXPECT_EQ(session.Error().detail, "compressed segment");
 }
