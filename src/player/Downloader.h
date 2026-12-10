@@ -16,6 +16,7 @@
 #include <condition_variable>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -63,6 +64,12 @@ public:
    */
   void SetVideoCandidates(std::vector<VideoCandidate> candidates, QualityListener listener);
 
+  /*!
+   * \brief Plays another audio track from the next Start() or Seek(): Kodi seeks right after the
+   *        viewer picks another audio stream.
+   */
+  void SelectAudioTrack(const AudioTrack& track);
+
   /*! \brief The display's size, from Kodi; quality stays within its height. */
   void SetDisplaySize(uint32_t width, uint32_t height);
 
@@ -85,6 +92,7 @@ private:
   void AdaptQuality();
   void ChooseQuality();
   void ReportClientState();
+  void ApplyAudioTrack();
   bool Pause(std::chrono::milliseconds duration);
   void Finish(const sabr::Error& error);
 
@@ -102,6 +110,8 @@ private:
   BandwidthEstimator m_estimator;
   std::atomic<uint32_t> m_displayWidth{0};
   std::atomic<uint32_t> m_displayHeight{0};
+  /*! An audio track chosen while downloading, applied while the thread is stopped. */
+  std::optional<AudioTrack> m_pendingAudioTrack;
   sabr::Error m_error;
   mutable std::mutex m_mutex;
   std::condition_variable m_wake;

@@ -31,6 +31,7 @@ Downloader::~Downloader()
 
 void Downloader::Start()
 {
+  ApplyAudioTrack();
   m_stop = false;
   m_retries = 0;
   m_thread = std::thread(&Downloader::Run, this);
@@ -66,6 +67,22 @@ void Downloader::SetVideoCandidates(std::vector<VideoCandidate> candidates,
   m_currentCandidate = current == candidates.end() ? 0 : current - candidates.begin();
   m_candidates = std::move(candidates);
   m_onQuality = std::move(listener);
+}
+
+void Downloader::SelectAudioTrack(const AudioTrack& track)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  m_pendingAudioTrack = track;
+}
+
+/*! Hands a chosen audio track to the Session; only while the download thread is stopped. */
+void Downloader::ApplyAudioTrack()
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  if (!m_pendingAudioTrack)
+    return;
+  m_session.SelectAudioFormat(m_pendingAudioTrack->format, m_pendingAudioTrack->id);
+  m_pendingAudioTrack.reset();
 }
 
 void Downloader::SetDisplaySize(uint32_t width, uint32_t height)

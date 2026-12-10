@@ -194,3 +194,25 @@ TEST(PlayerDownloader, WaitsWhileEnoughIsHeld)
   EXPECT_EQ(Drain(rig.demuxer), 4);
   EXPECT_EQ(rig.transport.urls.size(), 2u);
 }
+
+TEST(PlayerDownloader, PlaysAnotherAudioTrackAfterTheSeek)
+{
+  Rig rig;
+  rig.transport.replies = {FirstReply(), SecondReply()};
+  rig.downloader.Start();
+  ASSERT_EQ(Drain(rig.demuxer), 4);
+  AudioTrack german;
+  german.format = {AUDIO_ITAG, 77, ""};
+  german.id = "de.3";
+  rig.downloader.SelectAudioTrack(german);
+  rig.transport.replies = {SecondReply()};
+  rig.downloader.Seek(1000);
+  Drain(rig.demuxer);
+  rig.downloader.Stop();
+  ASSERT_GE(rig.transport.bodies.size(), 3u);
+  const auto fields = Fields(rig.transport.bodies[2]);
+  const Bytes audio = fields.find(16)->second.Bytes();
+  EXPECT_EQ(Fields(audio).find(2)->second.value, 77u);
+  const Bytes state = fields.find(1)->second.Bytes();
+  EXPECT_EQ(Fields(state).find(69)->second.String(), "de.3");
+}
