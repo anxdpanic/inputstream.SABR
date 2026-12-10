@@ -142,6 +142,37 @@ TEST(PlayerDownloader, StartsOverOnSeek)
   EXPECT_EQ(rig.transport.urls.size(), 3u);
 }
 
+TEST(PlayerDownloader, SwitchesToAFormatTheDisplayCanShow)
+{
+  // Starting at 1080p on a 720p display: the second request asks for the 720p format.
+  Bytes first;
+  AddMetadata(first, AUDIO_ITAG, 2000, 2);
+  AddMetadata(first, VIDEO_ITAG, 2000, 2);
+  AddSegment(first, 0, AUDIO_ITAG, 0, mp4test::InitSegmentFor("soun", 48000));
+  AddSegment(first, 1, VIDEO_ITAG, 0, mp4test::InitSegmentFor("vide", 90000));
+  AddSegment(first, 2, AUDIO_ITAG, 1, mp4test::MediaSegmentFor(0, 48000, 1, 0));
+  AddSegment(first, 3, VIDEO_ITAG, 1, mp4test::MediaSegmentFor(0, 90000, 1, 0));
+  Rig rig;
+  rig.transport.replies = {first, Bytes{}, Bytes{}, Bytes{}, Bytes{}};
+  std::vector<int32_t> switches;
+  rig.downloader.SetVideoCandidates(
+      {{{136, 3, ""}, 2500000, 1280, 720}, {Config().videoFormat, 5000000, 1920, 1080}},
+      [&switches](const VideoCandidate& format, uint64_t)
+      { switches.push_back(format.format.itag); });
+  rig.downloader.SetDisplaySize(1280, 720);
+  rig.downloader.Start();
+  Drain(rig.demuxer);
+  rig.downloader.Stop();
+  EXPECT_EQ(switches, (std::vector<int32_t>{136}));
+  ASSERT_GE(rig.transport.bodies.size(), 2u);
+  const auto fields = Fields(rig.transport.bodies[1]);
+  const Bytes selected = fields.find(17)->second.Bytes();
+  EXPECT_EQ(Fields(selected).find(1)->second.value, 136u);
+  const Bytes state = fields.find(1)->second.Bytes();
+  EXPECT_EQ(Fields(state).find(19)->second.value, 720u);
+  EXPECT_EQ(Fields(state).find(21)->second.value, 720u);
+}
+
 TEST(PlayerDownloader, WaitsWhileEnoughIsHeld)
 {
 

@@ -121,6 +121,29 @@ bool CInputStream::DemuxSeekTime(double time, bool backwards, double& startpts)
   return true;
 }
 
+void CInputStream::SetVideoResolution(unsigned int width, unsigned int height)
+{
+  m_displayWidth = width;
+  m_displayHeight = height;
+  if (m_downloader)
+    m_downloader->SetDisplaySize(width, height);
+}
+
+void CInputStream::SetVideoResolution(unsigned int width,
+                                      unsigned int height,
+                                      unsigned int maxWidth,
+                                      unsigned int maxHeight)
+{
+  SetVideoResolution(width, height);
+}
+
+void CInputStream::LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond)
+{
+  kodi::Log(ADDON_LOG_INFO, "%sswitching video to itag %d (%ux%u) at %llu kbit/s estimated",
+            LOG_PREFIX, format.format.itag, format.width, format.height,
+            static_cast<unsigned long long>(bytesPerSecond * 8 / 1000));
+}
+
 int CInputStream::GetTotalTime()
 {
   return m_downloader ? static_cast<int>(m_downloader->DurationMs()) : 0;
@@ -140,6 +163,8 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   m_session = std::make_unique<Session>(playback.session, *m_transport);
   m_demuxer = std::make_unique<demux::Demuxer>();
   m_downloader = std::make_unique<player::Downloader>(*m_session, *m_demuxer);
+  m_downloader->SetVideoCandidates(playback.videoCandidates, &CInputStream::LogQualitySwitch);
+  m_downloader->SetDisplaySize(m_displayWidth, m_displayHeight);
   m_downloader->Start();
   return true;
 }

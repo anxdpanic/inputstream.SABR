@@ -7,11 +7,13 @@
 #pragma once
 
 #include "net/Transport.h"
+#include "protobuf/Reader.h"
 #include "protobuf/Writer.h"
 #include "ump/PartType.h"
 
 #include <algorithm>
 #include <deque>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -131,6 +133,20 @@ inline void AddPolicy(Bytes& reply, int32_t backoffMs, const Bytes& cookie)
   policy.Varint(4, static_cast<uint64_t>(backoffMs));
   policy.Bytes(7, cookie);
   AddPart(reply, ump::PART_NEXT_REQUEST_POLICY, policy.Data());
+}
+
+/*!
+ * The top-level fields of a protobuf message, by number. The fields point into the body, which must outlive
+ * them.
+ */
+inline std::multimap<uint32_t, protobuf::Field> Fields(const Bytes& body)
+{
+  std::multimap<uint32_t, protobuf::Field> fields;
+  protobuf::Reader reader(body);
+  protobuf::Field field;
+  while (reader.Next(field))
+    fields.emplace(field.number, field);
+  return fields;
 }
 
 } // namespace sabrtest

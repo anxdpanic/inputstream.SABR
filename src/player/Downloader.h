@@ -6,12 +6,15 @@
 
 #pragma once
 
+#include "BandwidthEstimator.h"
 #include "demux/Demuxer.h"
+#include "sabr/Properties.h"
 #include "sabr/Session.h"
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -28,6 +31,9 @@ struct DownloaderTiming
   std::chrono::milliseconds idlePause{250};
 };
 
+/*! \brief Told about each quality switch: the format switched to and the bandwidth estimate. */
+using QualityListener = std::function<void(const VideoCandidate& format, uint64_t bytesPerSecond)>;
+
 /*!
  * \brief Runs a Session on its own thread, keeping the Demuxer fed ahead of playback.
  *
@@ -35,6 +41,9 @@ struct DownloaderTiming
  * waits the backoff the server asks for, retries failed requests a few times with growing pauses, and
  * stops for good on a fatal error, a segment that can't be read, or the end of the video. When it stops
  * it marks the Demuxer ended, so Kodi drains what is queued and ends playback.
+ *
+ * Given several video formats, it also adapts the quality: after each reply it updates its bandwidth
+ * estimate, reports it with the display size to the server, and switches format when ChooseVideo says so.
  */
 class Downloader
 {
@@ -47,6 +56,15 @@ public:
 
   /*! \brief Moves playback: stops downloading, forgets what is held and queued, starts again at timeMs. */
   void Seek(int64_t timeMs);
+
+  /*!
+   * \brief The video formats to adapt among, before Start(); playback starts with the Session's video
+   *        format. `listener` is told about each switch.
+   */
+  void SetVideoCandidates(std::vector<VideoCandidate> candidates, QualityListener listener);
+
+  /*! \brief The display's size, from Kodi; quality stays within its height. */
+  void SetDisplaySize(uint32_t width, uint32_t height);
 
   /*! \brief Where playback is now, from the packets Kodi took. */
   void SetPlayerTime(int64_t timeMs);
@@ -64,6 +82,9 @@ private:
   void Run();
   bool NeedsMore() const;
   bool HandleResult(FetchResult result);
+  void AdaptQuality();
+  void ChooseQuality();
+  void ReportClientState();
   bool Pause(std::chrono::milliseconds duration);
   void Finish(const sabr::Error& error);
 
@@ -75,6 +96,12 @@ private:
   std::atomic<int64_t> m_playerTimeMs{0};
   std::atomic<int64_t> m_durationMs{0};
   int m_retries = 0;
+  std::vector<VideoCandidate> m_candidates;
+  size_t m_currentCandidate = 0;
+  QualityListener m_onQuality;
+  BandwidthEstimator m_estimator;
+  std::atomic<uint32_t> m_displayWidth{0};
+  std::atomic<uint32_t> m_displayHeight{0};
   sabr::Error m_error;
   mutable std::mutex m_mutex;
   std::condition_variable m_wake;

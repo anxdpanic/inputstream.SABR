@@ -83,17 +83,6 @@ SessionConfig Config()
   return config;
 }
 
-/*! The top-level fields of a request body, by number. */
-std::multimap<uint32_t, protobuf::Field> Fields(const Bytes& body)
-{
-  std::multimap<uint32_t, protobuf::Field> fields;
-  protobuf::Reader reader(body);
-  protobuf::Field field;
-  while (reader.Next(field))
-    fields.emplace(field.number, field);
-  return fields;
-}
-
 uint64_t PlayerTime(const Bytes& body)
 {
   return Fields(body).find(4)->second.value;

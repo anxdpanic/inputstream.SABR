@@ -61,6 +61,13 @@ public:
    */
   bool DemuxSeekTime(double time, bool backwards, double& startpts) override;
 
+  /*! \brief The display's size: video quality stays within its height. */
+  void SetVideoResolution(unsigned int width, unsigned int height) override;
+  void SetVideoResolution(unsigned int width,
+                          unsigned int height,
+                          unsigned int maxWidth,
+                          unsigned int maxHeight) override;
+
   int GetTotalTime() override;
   int GetTime() override { return static_cast<int>(m_lastPtsMs); }
 
@@ -69,6 +76,7 @@ private:
   bool CheckCodecs();
   DEMUX_PACKET* ToDemuxPacket(const demux::Packet& packet);
   DEMUX_PACKET* StreamChangePacket();
+  static void LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond);
   /*! \brief Logs the error in English and shows the viewer its message in their language. */
   void ReportError(const Error& error);
 
@@ -77,6 +85,9 @@ private:
   std::unique_ptr<demux::Demuxer> m_demuxer;
   std::unique_ptr<player::Downloader> m_downloader;
   std::atomic<int64_t> m_lastPtsMs{0};
+  /*! The display's size, kept for a download started after Kodi gave it. */
+  std::atomic<uint32_t> m_displayWidth{0};
+  std::atomic<uint32_t> m_displayHeight{0};
 };
 
 } // namespace sabr

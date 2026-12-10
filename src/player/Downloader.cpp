@@ -6,6 +6,10 @@
 
 #include "Downloader.h"
 
+#include "QualityChooser.h"
+
+#include <algorithm>
+
 namespace sabr::player
 {
 
@@ -52,6 +56,24 @@ void Downloader::Seek(int64_t timeMs)
   Start();
 }
 
+void Downloader::SetVideoCandidates(std::vector<VideoCandidate> candidates,
+                                    QualityListener listener)
+{
+  const FormatId& playing = m_session.VideoFormat();
+  const auto current =
+      std::find_if(candidates.begin(), candidates.end(), [&playing](const VideoCandidate& candidate)
+                   { return candidate.format == playing; });
+  m_currentCandidate = current == candidates.end() ? 0 : current - candidates.begin();
+  m_candidates = std::move(candidates);
+  m_onQuality = std::move(listener);
+}
+
+void Downloader::SetDisplaySize(uint32_t width, uint32_t height)
+{
+  m_displayWidth = width;
+  m_displayHeight = height;
+}
+
 void Downloader::SetPlayerTime(int64_t timeMs)
 {
   m_playerTimeMs = timeMs;
@@ -93,8 +115,11 @@ void Downloader::Run()
       Pause(m_timing.idlePause);
       continue;
     }
-    if (!HandleResult(m_session.Fetch(m_demuxer)))
+    const FetchResult result = m_session.Fetch(m_demuxer);
+    if (!HandleResult(result))
       return;
+    if (result == FetchResult::OK)
+      AdaptQuality();
     m_durationMs = m_session.DurationMs();
     if (m_demuxer.Failed())
       return Finish(m_demuxer.Error());
@@ -122,6 +147,41 @@ bool Downloader::HandleResult(FetchResult result)
   }
   Finish(m_session.Error());
   return false;
+}
+
+/*! After a reply: the estimate takes it in, the quality may change, and the server hears of both. */
+void Downloader::AdaptQuality()
+{
+  const ReplyStats& reply = m_session.LastReply();
+  m_estimator.AddSample(reply.bytes, reply.elapsed);
+  ChooseQuality();
+  ReportClientState();
+}
+
+void Downloader::ChooseQuality()
+{
+  if (m_candidates.empty())
+    return;
+  QualityInputs inputs;
+  inputs.bytesPerSecond = m_estimator.BytesPerSecond();
+  inputs.maxHeight = m_displayHeight;
+  inputs.bufferedAheadMs = m_session.BufferedEndMs() - m_playerTimeMs;
+  const size_t next = ChooseVideo(m_candidates, m_currentCandidate, inputs);
+  if (next == m_currentCandidate)
+    return;
+  m_currentCandidate = next;
+  m_session.SelectVideoFormat(m_candidates[next].format);
+  if (m_onQuality)
+    m_onQuality(m_candidates[next], inputs.bytesPerSecond);
+}
+
+void Downloader::ReportClientState()
+{
+  const int32_t height =
+      m_candidates.empty() ? 0 : static_cast<int32_t>(m_candidates[m_currentCandidate].height);
+  m_session.SetClientState(m_estimator.BytesPerSecond(),
+                           static_cast<int32_t>(m_displayWidth.load()),
+                           static_cast<int32_t>(m_displayHeight.load()), height);
 }
 
 /*! Waits, waking early on Stop(); false when stopping. */
