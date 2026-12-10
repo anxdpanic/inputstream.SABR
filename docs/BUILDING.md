@@ -102,13 +102,16 @@ ctest --test-dir build --output-on-failure
 
 ## Continuous integration
 
-`.github/workflows/build.yml` runs on every push to `main` and every pull request:
+`.github/workflows/build.yml` runs on every push to `main`, every `v*` tag and every pull request:
 
 | Job | Does |
 |---|---|
 | Formatting | `clang-format --dry-run --Werror` (version 18.1.8, Kodi's `.clang-format`) over every `.cpp` and `.h` |
 | Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite, on x86_64 and aarch64 |
 | Add-on | builds through Kodi's `cmake/addons` at `21.3-Omega`, as above, for Linux (x86_64, aarch64, armhf), Android (arm64-v8a, armeabi-v7a), Windows (x86_64) and macOS (universal), uploading each add-on zip |
+| Release | for a `v*` tag, once everything passes: a GitHub release named after the tag, with every zip attached |
 
+To release, set the version in `inputstream.sabr/addon.xml.in`, commit, then tag and push the tag:
+`git tag v<version>` and `git push origin v<version>`.
 
 To format before committing: `pip install clang-format==18.1.8`, then `clang-format -i` on the changed files.
