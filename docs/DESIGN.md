@@ -125,29 +125,38 @@ YouTube's players choose their formats themselves and tell the server, which the
 follow what the player reports holding:
 
 1. After each reply the Downloader adds its size and duration to `BandwidthEstimator` (an exponentially weighted
-   average, replies under 64 KB left out) and asks `ChooseVideo` for the format to play: the highest bitrate
-   within 80 % of the estimate and no taller than the display Kodi reports through `SetVideoResolution`,
-   switching down at once but up only with 10 seconds held.
+   average, replies under 64 KB left out) and asks `ChooseVideo` for the format to play: the tallest within 80 %
+   of the estimate and no taller than the display Kodi reports through `SetVideoResolution`, and of several
+   that tall the lowest bitrate (formats of different codecs can mix, and at one height the more efficient
+   needs less), keeping a format as tall that still fits. It switches down at once but up only with 10 seconds
+   held. `ChooseAudio` picks among the playing track's formats the highest bitrate within the other 20 %, by
+   the same rules.
 2. Each request reports the estimate, the display size and the height settled on (ClientAbrState 23, 18/19, 21).
-3. `Session::SelectVideoFormat` switches: until the new format's first media segment arrives, requests select
+3. `Session::SelectVideoFormat` and `SwitchAudioFormat` switch (`StreamFormats` keeps each stream's): until the new format's first media segment arrives, requests select
    it, report what is held of the old format and list it as initialized, and ask from where the old one is
    held to; the server sends the new format from there. (Claiming the old format is held to its end, which
    works for requests naming one format, makes the server send no more video when both share a request.)
-4. The new format's init segment starts a new **generation** of the video stream in its `TrackBuffer`. When the
+4. The new format's init segment starts a new **generation** of the stream in its `TrackBuffer`, which reads
+   each format's segments with its own init segment, so the codec and container can change (VP9 in WebM to
+   H.264 in MP4) and a late segment of the old format is still read right. When the
    first packet of that generation comes up, the Demuxer returns `STREAM_CHANGE` instead, with `Track()` already
    describing the new format; `DemuxRead` sends Kodi `DEMUX_SPECIALID_STREAMCHANGE`, Kodi asks `GetStream()`
    again and reopens its decoder with the new extradata and size, and the packet follows.
 5. Around a switch the server sends segments out of order and overlapping, so each segment is merged into the
    queue by time: a segment starting at or before the last packet handed to Kodi is dropped whole (its tail alone
-   would start without a keyframe), older-generation packets a newer segment covers are dropped, and repeats are
-   skipped.
+   would start without a keyframe), older-generation packets a newer segment covers are dropped, an older
+   segment is dropped where a newer generation is queued, and repeats are skipped.
+6. When the codec changes, Kodi on the Vero can't open the new decoder while the old one is held (Amlogic
+   allows one), so its video thread switches once the old format's queued packets have played: a down-switch
+   takes effect several seconds later.
 
 ## Audio tracks
 
-The caller passes one format per track. The InputStream lists every track as an audio stream (ids 2, 3, ...),
-each described with the playing track's format and its own language, name and default, original and dubbed
+The caller passes one or more formats per track. The InputStream lists every track once as an audio stream
+(ids 2, 3, ...), each described with the playing track's format and its own language, name and default, original and dubbed
 flags. When the viewer picks another, Kodi closes the audio stream, opens the new one (`OpenStream`) and seeks to
-the current time; the InputStream gives the track to the Downloader, which hands it to the Session at that seek
+the current time; the InputStream gives the track to the Downloader, which picks its format closest to the
+playing one's bitrate without going over and hands it to the Session at that seek
 (`Session::SelectAudioFormat`), so the next request selects its format and names its track (ClientAbrState 69).
 
 ## Colour and HDR
@@ -173,8 +182,8 @@ and both carrying a mastering display and content light levels.
   doesn't lace). HDR10 is described to Kodi; HLG would pass through the same way but is untested, and Dolby
   Vision and HDR10+ dynamic metadata aren't handled.
 - VOD only: live streams' SABR (live metadata, sequence-based requests) isn't handled.
-- Quality adapts among the caller's video formats of one codec family; audio quality and codec don't adapt,
-  and every audio track must use one codec. A switch down still plays out what is already queued.
+- Quality adapts among the formats the caller passes, whatever their codecs; the caller decides which the
+  device decodes well. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
   attestation stop with an error saying so.
 - A segment reaches Kodi only once all of it has arrived, so the first picture after a seek waits for one

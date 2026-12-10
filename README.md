@@ -29,7 +29,7 @@ and pass these properties:
 | `inputstream.sabr.video_format` | yes | the video format, the same way |
 | `inputstream.sabr.client_name` | yes | the InnerTube client's numeric id (3 for ANDROID, 5 for IOS, ...) whose player response this is |
 | `inputstream.sabr.client_version` | yes | that client's version |
-| `inputstream.sabr.video_formats` | no | video formats to adapt among, comma-separated, each `itag:lastModified[:xtags]\|bitrate\|width\|height`, including `video_format` (the one playback starts with); one codec family |
+| `inputstream.sabr.video_formats` | no | video formats to adapt among, comma-separated, each `itag:lastModified[:xtags]\|bitrate\|width\|height`, including `video_format` (the one playback starts with); codecs may mix |
 | `inputstream.sabr.audio_tracks` | no | audio formats, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name[\|bitrate]`: YouTube's `audioTrack.id` (empty for a video with one track), its language, flags any of `d` (default), `o` (original), `u` (dubbed), the display name percent-encoded, and the format's bitrate; several formats of a track (other qualities or codecs) share its id; including `audio_format` (the format playback starts with) |
 | `inputstream.sabr.max_bandwidth` | no | the most bandwidth the quality choice may use, bits per second, to limit data use |
 | `inputstream.sabr.po_token` | no | a PO token, base64 |
@@ -47,10 +47,13 @@ item.setProperty('inputstream.sabr.client_version', '20.10.38')
 xbmcplugin.setResolvedUrl(handle, True, item)
 ```
 
-With `video_formats`, the add-on picks the quality as it plays: the highest bitrate within 80 % of its
-measured bandwidth and no taller than the display, switching down at once and up once 10 seconds are held.
+With `video_formats`, the add-on picks the quality as it plays: the tallest format within 80 % of its
+measured bandwidth and no taller than the display, the cheapest of several that tall (so VP9 or AV1 over
+H.264), switching down at once and up once 10 seconds are held. Pass only formats the device decodes well.
 With `audio_tracks`, Kodi lists every track as an audio stream and the add-on switches when the viewer picks
-another.
+another; given several formats of a track with their bitrates, it picks the best within the other 20 %,
+keeping that quality when the track changes. Formats of different codecs and containers can be mixed in
+both.
 
 Captions aren't carried over SABR: pass YouTube's caption tracks as subtitle files with
 `ListItem.setSubtitles`, which Kodi plays alongside any InputStream. Ask for WebVTT by setting `fmt=vtt` in a
