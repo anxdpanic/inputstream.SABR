@@ -6,6 +6,7 @@
 
 #include "demux/TrackBuffer.h"
 #include "mp4/Mp4Samples.h"
+#include "webm/WebmSamples.h"
 
 #include <gtest/gtest.h>
 
@@ -64,4 +65,27 @@ TEST(DemuxTrackBuffer, ClearsPacketsButKeepsTheTrack)
   buffer.Clear();
   EXPECT_TRUE(buffer.Empty());
   EXPECT_TRUE(buffer.HasTrack());
+}
+
+TEST(DemuxTrackBuffer, ReadsWebmStreams)
+{
+  TrackBuffer buffer(STREAM_AUDIO);
+  ASSERT_TRUE(buffer.SetInitSegment(webmtest::OpusInitSegment()));
+  EXPECT_EQ(buffer.Track().codec, "opus");
+  ASSERT_TRUE(buffer.AddMediaSegment(webmtest::ClusterOf(2000, 3, 20, 5)));
+  const Packet first = buffer.Pop();
+  EXPECT_EQ(first.dtsUs, 2000000);
+  EXPECT_EQ(first.ptsUs, 2000000);
+  EXPECT_EQ(first.durationUs, 20000);
+  EXPECT_TRUE(first.keyframe);
+  EXPECT_EQ(first.data, (Bytes{5}));
+  EXPECT_EQ(buffer.EndUs(), 2060000);
+}
+
+TEST(DemuxTrackBuffer, ReadsAStreamsSegmentsInItsOwnContainer)
+{
+  // An MP4 media segment isn't WebM, so a WebM stream refuses it.
+  TrackBuffer buffer(STREAM_AUDIO);
+  ASSERT_TRUE(buffer.SetInitSegment(webmtest::OpusInitSegment()));
+  EXPECT_FALSE(buffer.AddMediaSegment(MediaSegmentFor(0, 1536, 1, 0)));
 }

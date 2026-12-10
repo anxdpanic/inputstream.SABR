@@ -7,6 +7,9 @@
 #include "TrackBuffer.h"
 
 #include "mp4/Fragment.h"
+#include "mp4/InitSegment.h"
+#include "webm/Cluster.h"
+#include "webm/InitSegment.h"
 
 namespace sabr::demux
 {
@@ -18,8 +21,9 @@ constexpr int64_t MICROSECONDS = 1000000;
 
 bool TrackBuffer::SetInitSegment(const std::vector<uint8_t>& data)
 {
+  m_container = webm::IsWebm(data.data(), data.size()) ? Container::WEBM : Container::MP4;
   media::TrackInfo track;
-  if (!mp4::ParseInitSegment(data.data(), data.size(), track))
+  if (!ParseTrack(data, track))
     return false;
   m_track = track;
   m_hasTrack = true;
@@ -29,7 +33,7 @@ bool TrackBuffer::SetInitSegment(const std::vector<uint8_t>& data)
 bool TrackBuffer::AddMediaSegment(const std::vector<uint8_t>& data)
 {
   std::vector<media::Sample> samples;
-  if (!m_hasTrack || !mp4::ParseFragments(data.data(), data.size(), m_track, samples))
+  if (!m_hasTrack || !ParseSamples(data, samples))
     return false;
   for (const media::Sample& sample : samples)
     m_packets.push_back(MakePacket(sample, data));
@@ -49,6 +53,21 @@ Packet TrackBuffer::Pop()
   Packet packet = std::move(m_packets.front());
   m_packets.pop_front();
   return packet;
+}
+
+bool TrackBuffer::ParseTrack(const std::vector<uint8_t>& data, media::TrackInfo& track) const
+{
+  if (m_container == Container::WEBM)
+    return webm::ParseInitSegment(data.data(), data.size(), track);
+  return mp4::ParseInitSegment(data.data(), data.size(), track);
+}
+
+bool TrackBuffer::ParseSamples(const std::vector<uint8_t>& data,
+                               std::vector<media::Sample>& samples) const
+{
+  if (m_container == Container::WEBM)
+    return webm::ParseClusters(data.data(), data.size(), m_track, samples);
+  return mp4::ParseFragments(data.data(), data.size(), m_track, samples);
 }
 
 int64_t TrackBuffer::ToMicroseconds(int64_t ticks) const

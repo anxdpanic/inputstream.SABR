@@ -7,8 +7,7 @@
 #pragma once
 
 #include "Packet.h"
-#include "mp4/Fragment.h"
-#include "mp4/InitSegment.h"
+#include "media/Track.h"
 
 #include <cstdint>
 #include <deque>
@@ -20,7 +19,9 @@ namespace sabr::demux
 /*!
  * \brief One stream's track description and the packets waiting for Kodi.
  *
- * Holds no lock: the Demuxer that owns it does.
+ * The init segment decides the container: WebM when it starts with an EBML header, fragmented MP4
+ * otherwise; the stream's media segments are read the same way. Holds no lock: the Demuxer that owns
+ * it does.
  */
 class TrackBuffer
 {
@@ -51,10 +52,19 @@ public:
   void Clear() { m_packets.clear(); }
 
 private:
+  enum class Container
+  {
+    MP4,
+    WEBM,
+  };
+
+  bool ParseTrack(const std::vector<uint8_t>& data, media::TrackInfo& track) const;
+  bool ParseSamples(const std::vector<uint8_t>& data, std::vector<media::Sample>& samples) const;
   int64_t ToMicroseconds(int64_t ticks) const;
   Packet MakePacket(const media::Sample& sample, const std::vector<uint8_t>& data) const;
 
   StreamId m_stream;
+  Container m_container = Container::MP4;
   bool m_hasTrack = false;
   media::TrackInfo m_track;
   std::deque<Packet> m_packets;
