@@ -12,9 +12,10 @@ properties inputstream.sabr reads.
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
-  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|av1hdr|vp9|vp9hdr[,<max height>]]])"
+  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|av1hdr|vp9|vp9hdr[,<max height>[,<max kbit/s>]]]])"
 The client key is one of the YouTube add-on's player clients (default android), or tv for its TV client,
-signed in with the add-on's sign-in.
+signed in with the add-on's sign-in. A max kbit/s caps the bandwidth the quality may use, and starts
+playback at the tallest format, so the cap makes the add-on switch down.
 """
 import json
 import os
@@ -148,7 +149,7 @@ def caption_file(video_id, track, client):
     return target
 
 
-def list_item(url, config, audios, videos, client):
+def list_item(url, config, audios, videos, client, max_kbps):
     """A ListItem that plays the SABR address through inputstream.sabr."""
     item = xbmcgui.ListItem(path=url)
     item.setContentLookup(False)
@@ -156,12 +157,14 @@ def list_item(url, config, audios, videos, client):
     properties = {
         'ustreamer_config': config,
         'audio_format': format_id(audios[0]),
-        'video_format': format_id(videos[0]),
+        'video_format': format_id(videos[-1] if max_kbps else videos[0]),
         'video_formats': ','.join(candidate(video) for video in videos),
         'client_name': str(client['id']),
         'client_version': client['context']['clientVersion'],
         'user_agent': client['ua'],
     }
+    if max_kbps:
+        properties['max_bandwidth'] = str(max_kbps * 1000)
     if audios[0].get('audioTrack'):
         properties['audio_tracks'] = ','.join(track_entry(audio) for audio in audios)
     for name, value in properties.items():
@@ -183,6 +186,7 @@ def main(args):
     formats = data.get('adaptiveFormats', [])
     url, config = data.get('serverAbrStreamingUrl'), ustreamer_config(response)
     max_height = int(args[3]) if len(args) > 3 else DEFAULT_MAX_HEIGHT
+    max_kbps = int(args[4]) if len(args) > 4 else 0
     audios, videos = audio_tracks(formats, audio_mime), video_candidates(formats, matches, max_height)
     summary = {'video': video_id, 'client': client['key'],
                'status': response.get('playabilityStatus', {}).get('status'),
@@ -197,7 +201,7 @@ def main(args):
     summary['captions'] = [path for path in captions if path]
     write_summary(summary)
     if url and config and audios and videos:
-        item = list_item(url, config, audios, videos, client)
+        item = list_item(url, config, audios, videos, client, max_kbps)
         item.setSubtitles(summary['captions'])
         xbmc.Player().play(url, item)
 
