@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 plugin.video.youtube
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 inputstream.sabr
 """Diagnostic only, never part of the add-on: solve the n value of a saved tv_history answer's itag 140 address
 with yt-dlp's solver (yt-dlp-ejs on deno), and print 'label address' lines to fetch from the device that made
 the answer: the Android control, the address with n as given, and with n solved. Log lines go to stderr.

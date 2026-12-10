@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 plugin.video.youtube
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 inputstream.sabr
 """Parse a TV player script with esprima-python and look for its n transform: time the parse, resolve
 string-table lookups (var T="...".split(";"); T[3]), list calls that pass the string "n", and list
 n-transform shaped functions (one parameter, an array literal of 30+ elements mixing nested functions with

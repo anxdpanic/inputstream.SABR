@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 plugin.video.youtube
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 inputstream.sabr
 """Decode a SABR reply (UMP: a run of parts, each a type and a size in UMP's own varint, then the payload).
 
 Prints each part's type and size and, for parts other than media, a generic protobuf decode (field number to

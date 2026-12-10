@@ -1,5 +1,5 @@
-# SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 plugin.video.youtube
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 inputstream.sabr
 """Run inside Kodi with the add-on installed (and signed in): what each player client offers, and whether a
 SABR request to it works.
 
