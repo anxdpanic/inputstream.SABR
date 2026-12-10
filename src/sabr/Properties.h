@@ -24,10 +24,15 @@ struct VideoCandidate
   uint32_t height = 0;
 };
 
-/*! \brief One audio track (a language, original or dubbed) and the format that plays it. */
+/*!
+ * \brief One audio format of a track (a language, original or dubbed). A track can have several
+ *        formats, of other qualities or codecs, sharing its id.
+ */
 struct AudioTrack
 {
   FormatId format;
+  /*! Bits per second; 0 when the caller didn't say. */
+  uint32_t bitrate = 0;
   /*! YouTube's track id, e.g. "en.4" (an audioTrack's id). */
   std::string id;
   /*! The language as a BCP 47 tag or ISO 639 code, e.g. "en" or "en-US". */
@@ -60,7 +65,7 @@ struct PlaybackProperties
  * |---|---|
  * | `ustreamer_config` | the player response's videoPlaybackUstreamerConfig, base64 (required) |
  * | `audio_format`, `video_format` | `itag:lastModified[:xtags]` (required) |
- * | `audio_tracks` | audio tracks, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name`, flags any of d (default), o (original), u (dubbed), the name percent-encoded, including `audio_format` (optional) |
+ * | `audio_tracks` | audio formats, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name[\|bitrate]`, flags any of d (default), o (original), u (dubbed), the name percent-encoded; several may share a track id; including `audio_format` (optional) |
  * | `video_formats` | video formats to switch among, comma-separated, each `itag:lastModified[:xtags]\|bitrate\|width\|height`, including `video_format` (optional) |
  * | `client_name`, `client_version` | the InnerTube client the address was issued to (required) |
  * | `max_bandwidth` | the most bandwidth the quality choice may use, bits per second (optional) |
@@ -87,10 +92,17 @@ bool ParseFormatId(const std::string& text, FormatId& format);
 bool ParseVideoCandidates(const std::string& text, std::vector<VideoCandidate>& candidates);
 
 /*!
- * \brief Reads a comma-separated list of `itag:lastModified[:xtags]|trackId|language|flags|name`.
- * \return false when an entry hasn't five fields, its format is malformed, or its name isn't valid
- *         percent-encoding.
+ * \brief Reads a comma-separated list of `itag:lastModified[:xtags]|trackId|language|flags|name[|bitrate]`.
+ * \return false when an entry hasn't five or six fields, its format or bitrate is malformed, or its name
+ *         isn't valid percent-encoding.
  */
 bool ParseAudioTracks(const std::string& text, std::vector<AudioTrack>& tracks);
+
+/*! \brief The tracks among audio formats: the first format of each track id, in order. */
+std::vector<AudioTrack> DistinctTracks(const std::vector<AudioTrack>& formats);
+
+/*! \brief The formats of one track, in the caller's order. */
+std::vector<AudioTrack> FormatsOfTrack(const std::vector<AudioTrack>& formats,
+                                       const std::string& id);
 
 } // namespace sabr

@@ -198,6 +198,26 @@ TEST(SabrAudioTracks, RejectsMalformedTracks)
   EXPECT_FALSE(ParseAudioTracks("140:1|en.4|en|d", tracks));
   EXPECT_FALSE(ParseAudioTracks("140|en.4|en|d|English", tracks));
   EXPECT_FALSE(ParseAudioTracks("140:1|en.4|en|d|50%", tracks));
+  EXPECT_FALSE(ParseAudioTracks("140:1|en.4|en|d|English|fast", tracks));
+  EXPECT_FALSE(ParseAudioTracks("140:1|en.4|en|d|English|1|2", tracks));
+}
+
+TEST(SabrAudioTracks, ReadsBitratesAndSeveralFormatsOfATrack)
+{
+  std::vector<AudioTrack> formats;
+  ASSERT_TRUE(ParseAudioTracks("251:1|en.4|en|do|English|135000,140:2|en.4|en|do|English|129000,"
+                               "140:3|de.3|de|u|Deutsch",
+                               formats));
+  ASSERT_EQ(formats.size(), 3u);
+  EXPECT_EQ(formats[0].bitrate, 135000u);
+  EXPECT_EQ(formats[2].bitrate, 0u);
+  const std::vector<AudioTrack> tracks = DistinctTracks(formats);
+  ASSERT_EQ(tracks.size(), 2u);
+  EXPECT_EQ(tracks[0].format.itag, 251);
+  EXPECT_EQ(tracks[1].id, "de.3");
+  const std::vector<AudioTrack> english = FormatsOfTrack(formats, "en.4");
+  ASSERT_EQ(english.size(), 2u);
+  EXPECT_EQ(english[1].format.itag, 140);
 }
 
 TEST(SabrProperties, ReadsAudioTracks)

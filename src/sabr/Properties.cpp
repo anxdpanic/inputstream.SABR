@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <iterator>
 
 namespace sabr
 {
@@ -72,8 +73,10 @@ void ReadTrackFlags(const std::string& flags, AudioTrack& track)
 bool ParseAudioTrack(const std::string& text, AudioTrack& track)
 {
   const std::vector<std::string> fields = Split(text, '|');
-  if (fields.size() != 5 || !ParseFormatId(fields[0], track.format) ||
+  if ((fields.size() != 5 && fields.size() != 6) || !ParseFormatId(fields[0], track.format) ||
       !util::PercentDecode(fields[4], track.name))
+    return false;
+  if (fields.size() == 6 && !ParseNumber(fields[5], track.bitrate))
     return false;
   track.id = fields[1];
   track.language = fields[2];
@@ -272,6 +275,28 @@ bool ReadProperties(const std::string& url,
   if (const std::string* agent = Find(properties, "user_agent"))
     out.userAgent = *agent;
   return true;
+}
+
+std::vector<AudioTrack> DistinctTracks(const std::vector<AudioTrack>& formats)
+{
+  std::vector<AudioTrack> tracks;
+  for (const AudioTrack& format : formats)
+  {
+    const bool seen = std::any_of(tracks.begin(), tracks.end(), [&format](const AudioTrack& track)
+                                  { return track.id == format.id; });
+    if (!seen)
+      tracks.push_back(format);
+  }
+  return tracks;
+}
+
+std::vector<AudioTrack> FormatsOfTrack(const std::vector<AudioTrack>& formats,
+                                       const std::string& id)
+{
+  std::vector<AudioTrack> track;
+  std::copy_if(formats.begin(), formats.end(), std::back_inserter(track),
+               [&id](const AudioTrack& format) { return format.id == id; });
+  return track;
 }
 
 } // namespace sabr

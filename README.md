@@ -30,7 +30,7 @@ and pass these properties:
 | `inputstream.sabr.client_name` | yes | the InnerTube client's numeric id (3 for ANDROID, 5 for IOS, ...) whose player response this is |
 | `inputstream.sabr.client_version` | yes | that client's version |
 | `inputstream.sabr.video_formats` | no | video formats to adapt among, comma-separated, each `itag:lastModified[:xtags]\|bitrate\|width\|height`, including `video_format` (the one playback starts with); one codec family |
-| `inputstream.sabr.audio_tracks` | no | one format per audio track, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name`: YouTube's `audioTrack.id`, its language, flags any of `d` (default), `o` (original), `u` (dubbed), and the display name percent-encoded; including `audio_format` (the track playback starts with); one codec |
+| `inputstream.sabr.audio_tracks` | no | audio formats, comma-separated, each `itag:lastModified[:xtags]\|trackId\|language\|flags\|name[\|bitrate]`: YouTube's `audioTrack.id` (empty for a video with one track), its language, flags any of `d` (default), `o` (original), `u` (dubbed), the display name percent-encoded, and the format's bitrate; several formats of a track (other qualities or codecs) share its id; including `audio_format` (the format playback starts with) |
 | `inputstream.sabr.max_bandwidth` | no | the most bandwidth the quality choice may use, bits per second, to limit data use |
 | `inputstream.sabr.po_token` | no | a PO token, base64 |
 | `inputstream.sabr.reload_url` | no | an `http://` or `https://` address the add-on GETs for a fresh player response; see [Reloads](#reloads) |
