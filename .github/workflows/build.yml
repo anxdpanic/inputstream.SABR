@@ -17,8 +17,8 @@ jobs:
     name: Formatting
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install clang-format
@@ -38,7 +38,7 @@ jobs:
           - arch: aarch64
             runner: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install googletest and zlib
         run: sudo apt-get update && sudo apt-get install -y libgtest-dev ninja-build zlib1g-dev
       - name: Configure
@@ -106,11 +106,11 @@ jobs:
           apt-get -o Acquire::Check-Valid-Until=false update
           apt-get install -y --no-install-recommends ca-certificates git cmake make python3 $packages
       - name: Check out the add-on
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: ${{ env.ADDON_ID }}
       - name: Check out Kodi
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: xbmc/xbmc
           ref: ${{ env.KODI_REF }}
@@ -148,7 +148,7 @@ jobs:
           "${python}" -c 'import shutil, sys; shutil.make_archive(sys.argv[1][:-4], "zip", "install", sys.argv[2])' \
             "${zip}" "${ADDON_ID}"
           echo "ZIP=${zip}" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.ZIP }}
           path: ${{ env.ZIP }}
@@ -161,7 +161,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: zips
           merge-multiple: true
