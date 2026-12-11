@@ -51,16 +51,22 @@ jobs:
   addon:
     name: Add-on (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Linux builds run in Debian 11 (glibc 2.31, libstdc++ from GCC 10), so the add-on also loads on
+          # older systems such as OSMC's, not only on ones as new as the runner.
           - platform: linux-x86_64
             runner: ubuntu-24.04
+            container: debian:bullseye
           - platform: linux-aarch64
             runner: ubuntu-24.04-arm
+            container: debian:bullseye
           - platform: linux-armhf
             runner: ubuntu-24.04
+            container: debian:bullseye
             toolchain: linux-armhf.cmake
           - platform: android-arm64-v8a
             runner: ubuntu-24.04
@@ -84,27 +90,25 @@ jobs:
       # One macOS build for both Apple silicon and Intel; CMake reads this from the environment.
       CMAKE_OSX_ARCHITECTURES: arm64;x86_64
     steps:
+      - name: Install the build tools and zlib
+        if: matrix.container != ''
+        run: |
+          if [ "${{ matrix.platform }}" = linux-armhf ]; then
+            dpkg --add-architecture armhf
+            packages='g++-arm-linux-gnueabihf zlib1g-dev:armhf'
+          else
+            packages='g++ zlib1g-dev'
+          fi
+          # Debian 11's support has ended: its packages are served from Debian's archive now.
+          printf '%s\n' 'deb http://archive.debian.org/debian bullseye main' \
+            'deb http://archive.debian.org/debian-security bullseye-security main' > /etc/apt/sources.list
+          rm -f /etc/apt/sources.list.d/*
+          apt-get -o Acquire::Check-Valid-Until=false update
+          apt-get install -y --no-install-recommends ca-certificates git cmake make python3 $packages
       - name: Check out the add-on
         uses: actions/checkout@v4
         with:
           path: ${{ env.ADDON_ID }}
-      - name: Install zlib
-        if: runner.os == 'Linux' && matrix.toolchain == ''
-        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
-      - name: Install the armhf cross compiler and zlib
-        if: matrix.platform == 'linux-armhf'
-        run: |
-          # The runner's sources serve amd64; armhf packages come from Ubuntu's ports archive.
-          sudo sed -i 's/^Types: deb$/Types: deb\nArchitectures: amd64/' /etc/apt/sources.list.d/ubuntu.sources
-          printf '%s\n' \
-            'Types: deb' \
-            'URIs: http://ports.ubuntu.com/ubuntu-ports' \
-            'Suites: noble noble-updates noble-security' \
-            'Components: main universe' \
-            'Architectures: armhf' | sudo tee /etc/apt/sources.list.d/ports.sources
-          sudo dpkg --add-architecture armhf
-          sudo apt-get update
-          sudo apt-get install -y g++-arm-linux-gnueabihf zlib1g-dev:armhf
       - name: Check out Kodi
         uses: actions/checkout@v4
         with:

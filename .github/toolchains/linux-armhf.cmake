@@ -1,4 +1,4 @@
-# Cross-compiles for 32-bit Arm Linux (armhf, as on OSMC's Vero) with Ubuntu's arm-linux-gnueabihf
+# Cross-compiles for 32-bit Arm Linux (armhf, as on OSMC's Vero) with Debian's arm-linux-gnueabihf
 # toolchain and the armhf packages installed through multiarch.
 set(CMAKE_SYSTEM_NAME Linux)
 set(CMAKE_SYSTEM_PROCESSOR arm)
