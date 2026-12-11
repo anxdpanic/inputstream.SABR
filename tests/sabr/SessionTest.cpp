@@ -797,3 +797,38 @@ TEST(SabrSession, SwitchesAudioFormatFromWhereTheOldOneIsHeld)
   session.Fetch(sink);
   EXPECT_EQ(BufferedDurationsByItag(transport.bodies[2]).count(140), 0u);
 }
+
+namespace
+{
+Bytes RefusalReply(const std::string& type)
+{
+  Bytes reply;
+  Writer error;
+  error.String(1, type);
+  AddPart(reply, ump::PART_SABR_ERROR, error.Data());
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, NamesTheStreamWhoseFormatWasRefused)
+{
+  FakeTransport transport;
+  transport.replies = {RefusalReply("sabr.no_audio_selected"),
+                       RefusalReply("sabr.no_video_selected")};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::FORMAT_REFUSED);
+  EXPECT_EQ(session.RefusedStream(), SegmentKind::AUDIO);
+  EXPECT_EQ(session.Error().detail, "sabr.no_audio_selected (0)");
+  EXPECT_EQ(session.Fetch(sink), FetchResult::FORMAT_REFUSED);
+  EXPECT_EQ(session.RefusedStream(), SegmentKind::VIDEO);
+}
+
+TEST(SabrSession, StopsOnOtherRefusals)
+{
+  FakeTransport transport;
+  transport.replies = {RefusalReply("sabr.malformed_config")};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  EXPECT_EQ(session.Fetch(sink), FetchResult::FATAL);
+}

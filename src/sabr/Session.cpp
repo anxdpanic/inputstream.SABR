@@ -43,6 +43,7 @@ FetchResult Session::Fetch(SegmentSink& sink)
     return FetchResult::ABORTED;
   m_backoffMs = 0;
   m_reloadRequested = false;
+  m_formatRefused = false;
   m_pending.clear();
   m_lastReply = ReplyStats();
   const auto start = std::chrono::steady_clock::now();
@@ -251,7 +252,7 @@ FetchResult Session::ReadReply(net::ResponseStream& reply, SegmentSink& sink)
     while (parser.Next(part))
     {
       if (!HandlePart(part, sink))
-        return FetchResult::FATAL;
+        return m_formatRefused ? FetchResult::FORMAT_REFUSED : FetchResult::FATAL;
     }
   }
   if (m_aborted)
@@ -442,6 +443,12 @@ bool Session::OnSabrError(const std::vector<uint8_t>& payload)
 {
   SabrError error;
   DecodeSabrError(payload, error);
+  if (error.type == "sabr.no_audio_selected" || error.type == "sabr.no_video_selected")
+  {
+    m_formatRefused = true;
+    m_refusedStream =
+        error.type == "sabr.no_audio_selected" ? SegmentKind::AUDIO : SegmentKind::VIDEO;
+  }
   return Fail(ErrorKind::SERVER_REFUSED, error.type + " (" + std::to_string(error.code) + ")");
 }
 

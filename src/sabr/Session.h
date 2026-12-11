@@ -56,6 +56,11 @@ enum class FetchResult
   ABORTED,
   /*! The server asked for a fresh player response (ReloadToken()); ApplyReload() goes on. */
   RELOAD,
+  /*!
+   * The server won't serve the selected format of one stream (RefusedStream(); sabr.no_audio_selected or
+   * sabr.no_video_selected): selecting another goes on.
+   */
+  FORMAT_REFUSED,
 };
 
 /*!
@@ -139,6 +144,9 @@ public:
   /*! \brief The token the server sent with its last reload request; empty when it sent none. */
   const std::string& ReloadToken() const { return m_reloadToken; }
 
+  /*! \brief The stream whose format the last Fetch() was refused, after FORMAT_REFUSED. */
+  SegmentKind RefusedStream() const { return m_refusedStream; }
+
   /*! \brief When the SABR address expires, in Unix seconds; 0 when it doesn't say. */
   int64_t ExpiresAt() const { return m_expiresAt; }
 
@@ -214,6 +222,9 @@ private:
   int64_t m_expiresAt = 0;
   /*! Whether the reply being read asked for a reload, and the token it sent. */
   bool m_reloadRequested = false;
+  /*! Whether the reply being read refused a selected format, and of which stream. */
+  bool m_formatRefused = false;
+  SegmentKind m_refusedStream = SegmentKind::VIDEO;
   std::string m_reloadToken;
   ReplyStats m_lastReply;
   uint64_t m_bandwidthEstimate = 0;
