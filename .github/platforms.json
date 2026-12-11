@@ -1,0 +1,19 @@
+[
+  {"platform": "linux-x86_64", "runner": "ubuntu-24.04", "container": "debian:bullseye"},
+  {"platform": "linux-aarch64", "runner": "ubuntu-24.04-arm", "container": "debian:bullseye"},
+  {"platform": "linux-armhf", "runner": "ubuntu-24.04", "container": "debian:bullseye",
+   "toolchain": "linux-armhf.cmake"},
+  {"platform": "android-arm64-v8a", "runner": "ubuntu-24.04", "toolchain": "android.cmake",
+   "android_abi": "arm64-v8a"},
+  {"platform": "android-armeabi-v7a", "runner": "ubuntu-24.04", "toolchain": "android.cmake",
+   "android_abi": "armeabi-v7a"},
+  {"platform": "android-x86_64", "runner": "ubuntu-24.04", "toolchain": "android.cmake",
+   "android_abi": "x86_64", "release": true},
+  {"platform": "android-x86", "runner": "ubuntu-24.04", "toolchain": "android.cmake",
+   "android_abi": "x86", "release": true},
+  {"platform": "windows-x86_64", "runner": "windows-2022", "generator": "Visual Studio 17 2022",
+   "arch": "x64"},
+  {"platform": "windows-x86", "runner": "windows-2022", "generator": "Visual Studio 17 2022",
+   "arch": "Win32", "release": true},
+  {"platform": "macos", "runner": "macos-15-intel"}
+]

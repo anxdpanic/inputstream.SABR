@@ -3,8 +3,12 @@
 # ANDROID_NDK_LATEST_HOME, as on GitHub's runners), ANDROID_ABI and ANDROID_PLATFORM.
 if(DEFINED ENV{ANDROID_ABI})
   set(ANDROID_ABI $ENV{ANDROID_ABI})
-  # Kodi names the platform from CPU: arm64-v8a, armeabi-v7a, x86 or x86_64.
-  set(CPU $ENV{ANDROID_ABI})
+  # Kodi names the platform from CPU: arm64-v8a, armeabi-v7a, x86_64, or i686 for the x86 ABI.
+  if($ENV{ANDROID_ABI} STREQUAL x86)
+    set(CPU i686)
+  else()
+    set(CPU $ENV{ANDROID_ABI})
+  endif()
 endif()
 if(DEFINED ENV{ANDROID_PLATFORM})
   set(ANDROID_PLATFORM $ENV{ANDROID_PLATFORM})

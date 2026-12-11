@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      all_platforms:
+        description: Build every platform, as for a release
+        type: boolean
+        default: false
 
 env:
   ADDON_ID: inputstream.sabr
@@ -48,39 +53,35 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  platforms:
+    name: Platforms
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pick the platforms
+        id: pick
+        env:
+          # A release (or pre-release) tag builds every platform in .github/platforms.json; other builds
+          # leave out those marked release.
+          ALL: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.all_platforms == true }}
+        run: >
+          python3 -c 'import json, os;
+          platforms = json.load(open(".github/platforms.json"));
+          chosen = [p for p in platforms if os.environ["ALL"] == "true" or not p.get("release")];
+          print("matrix=" + json.dumps({"include": chosen}))' >> "$GITHUB_OUTPUT"
+
   addon:
     name: Add-on (${{ matrix.platform }})
+    needs: platforms
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # Linux builds run in Debian 11 (glibc 2.31, libstdc++ from GCC 10), so the add-on also loads on
-          # older systems such as OSMC's, not only on ones as new as the runner.
-          - platform: linux-x86_64
-            runner: ubuntu-24.04
-            container: debian:bullseye
-          - platform: linux-aarch64
-            runner: ubuntu-24.04-arm
-            container: debian:bullseye
-          - platform: linux-armhf
-            runner: ubuntu-24.04
-            container: debian:bullseye
-            toolchain: linux-armhf.cmake
-          - platform: android-arm64-v8a
-            runner: ubuntu-24.04
-            toolchain: android.cmake
-            android_abi: arm64-v8a
-          - platform: android-armeabi-v7a
-            runner: ubuntu-24.04
-            toolchain: android.cmake
-            android_abi: armeabi-v7a
-          - platform: windows-x86_64
-            runner: windows-2022
-            generator: Visual Studio 17 2022
-          - platform: macos
-            runner: macos-15-intel
+      # Linux builds run in Debian 11 (glibc 2.31, libstdc++ from GCC 10), so the add-on also loads on older
+      # systems such as OSMC's, not only on ones as new as the runner.
+      matrix: ${{ fromJSON(needs.platforms.outputs.matrix) }}
     defaults:
       run:
         shell: bash
@@ -133,7 +134,7 @@ jobs:
             args+=(-DCMAKE_TOOLCHAIN_FILE="${GITHUB_WORKSPACE}/${ADDON_ID}/.github/toolchains/${{ matrix.toolchain }}")
           fi
           if [ -n "${{ matrix.generator }}" ]; then
-            args+=(-G "${{ matrix.generator }}" -A x64)
+            args+=(-G "${{ matrix.generator }}" -A "${{ matrix.arch }}")
           fi
           cmake -S kodi/cmake/addons -B build "${args[@]}"
       - name: Build
