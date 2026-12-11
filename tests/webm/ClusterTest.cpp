@@ -177,3 +177,30 @@ TEST(WebmCluster, ReadsNothingFromTheFirstBytes)
   ASSERT_TRUE(webm::ParseAvailableClusters(segment.data(), 3, Track(), samples));
   EXPECT_TRUE(samples.empty());
 }
+
+namespace
+{
+/*! An element of unknown size, as a live stream's Segment and Cluster are. */
+Bytes UnknownSizeElement(const Bytes& id, const Bytes& payload)
+{
+  return Cat({id, {0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, payload});
+}
+} // namespace
+
+TEST(WebmCluster, ReadsALiveSegmentsClusterInsideItsSegment)
+{
+  // EBML header, then a Segment of unknown size holding Info and a Cluster of unknown size.
+  const Bytes cluster = UnknownSizeElement(
+      {0x1F, 0x43, 0xB6, 0x75}, Cat({MakeUnsigned(0xE7, 9000), SimpleBlock(1, 0, true, {1}),
+                                     SimpleBlock(1, 20, false, {2})}));
+  const Bytes segment =
+      Cat({MakeElement(0x1A45DFA3, MakeUnsigned(0x4286, 1)),
+           UnknownSizeElement(
+               {0x18, 0x53, 0x80, 0x67},
+               Cat({MakeElement(0x1549A966, MakeUnsigned(0x2AD7B1, 1000000)), cluster}))});
+  const auto samples = Parse(segment, Track(20));
+  ASSERT_EQ(samples.size(), 2u);
+  EXPECT_EQ(samples[0].pts, 9000);
+  EXPECT_EQ(segment[samples[0].offset], 1);
+  EXPECT_EQ(samples[1].pts, 9020);
+}

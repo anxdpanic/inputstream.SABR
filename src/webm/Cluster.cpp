@@ -142,6 +142,32 @@ void FillDurations(std::vector<media::Sample>& samples, uint32_t defaultDuration
   }
 }
 
+/*!
+ * Reads the clusters among elements: at the top level, as a video's media segments have them, or inside a
+ * Segment, as a live stream's do (each is a whole WebM file: EBML header, then a Segment of unknown size
+ * holding Info, Tracks and a Cluster of unknown size). Block offsets count from `base`.
+ */
+bool WalkClusters(const uint8_t* base,
+                  const uint8_t* data,
+                  size_t size,
+                  const media::TrackInfo& track,
+                  bool partial,
+                  std::vector<media::Sample>& found)
+{
+  ElementReader reader(data, size);
+  Element element;
+  while (reader.Next(element))
+  {
+    if (element.id == ID_SEGMENT &&
+        !WalkClusters(base, element.data, element.size, track, partial, found))
+      return false;
+    if (element.id == ID_CLUSTER && !ParseCluster(element, base, track, partial, found))
+      return false;
+  }
+  // In a segment still arriving, an element header cut off at the end just ends the walk.
+  return partial || !reader.Failed();
+}
+
 } // namespace
 
 bool ParseClusters(const uint8_t* data,
@@ -150,14 +176,7 @@ bool ParseClusters(const uint8_t* data,
                    std::vector<media::Sample>& samples)
 {
   std::vector<media::Sample> found;
-  ElementReader reader(data, size);
-  Element element;
-  while (reader.Next(element))
-  {
-    if (element.id == ID_CLUSTER && !ParseCluster(element, data, track, false, found))
-      return false;
-  }
-  if (reader.Failed())
+  if (!WalkClusters(data, data, size, track, false, found))
     return false;
   FillDurations(found, track.defaultSampleDuration);
   samples.insert(samples.end(), found.begin(), found.end());
@@ -170,14 +189,8 @@ bool ParseAvailableClusters(const uint8_t* data,
                             std::vector<media::Sample>& samples)
 {
   std::vector<media::Sample> found;
-  ElementReader reader(data, available);
-  Element element;
-  // An element header cut off at the end of what has arrived just ends the walk.
-  while (reader.Next(element))
-  {
-    if (element.id == ID_CLUSTER && !ParseCluster(element, data, track, true, found))
-      return false;
-  }
+  if (!WalkClusters(data, data, available, track, true, found))
+    return false;
   if (found.empty())
     return true;
   found.pop_back();
