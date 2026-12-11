@@ -242,7 +242,7 @@ private:
   bool OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload);
 
   void Deliver(const PendingSegment& segment, SegmentSink& sink);
-  void CountDelivered(const MediaHeader& header, SegmentKind kind);
+  void CountDelivered(int64_t durationMs, SegmentKind kind);
   static bool Uncompress(PendingSegment& segment);
   FormatState* FindFormat(int32_t itag);
   SegmentKind KindOf(const FormatState* format) const;

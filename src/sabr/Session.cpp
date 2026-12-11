@@ -403,11 +403,11 @@ bool Session::Uncompress(PendingSegment& segment)
 }
 
 /*! Adds a delivered media segment to the last reply's count and the media time it covers. */
-void Session::CountDelivered(const MediaHeader& header, SegmentKind kind)
+void Session::CountDelivered(int64_t durationMs, SegmentKind kind)
 {
   ++m_lastReply.mediaSegments;
   int64_t& delivered = kind == SegmentKind::AUDIO ? m_audioDeliveredMs : m_videoDeliveredMs;
-  delivered += header.SegmentDurationMs();
+  delivered += durationMs;
   m_lastReply.mediaMs = std::max(m_audioDeliveredMs, m_videoDeliveredMs);
 }
 
@@ -429,7 +429,7 @@ void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
   if (!format->AddSegment(header))
     return;
   StreamFor(format).EndSwitch();
-  CountDelivered(header, KindOf(format));
+  CountDelivered(format->DurationOf(header), KindOf(format));
   sink.OnMediaSegment(KindOf(format), format->Id(), header, segment.data);
 }
 

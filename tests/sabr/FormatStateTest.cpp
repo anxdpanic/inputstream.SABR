@@ -120,3 +120,22 @@ TEST(SabrFormatState, DoesNotFinishWithoutMetadata)
   ASSERT_TRUE(state.AddSegment(Segment(1, 0, 10000)));
   EXPECT_FALSE(state.Finished());
 }
+
+TEST(SabrFormatState, LearnsALiveSegmentsDurationFromTheStarts)
+{
+  // A live stream's headers carry a start but no duration.
+  FormatState state({140, 1, ""});
+  MediaHeader header = Segment(1, 0, 0);
+  header.timeRange = {0, 0, 48000};
+  ASSERT_TRUE(state.AddSegment(header));
+  EXPECT_EQ(state.BufferedEndMs(), 0);
+  header = Segment(2, 5000, 0);
+  header.timeRange = {5000 * 48, 0, 48000};
+  ASSERT_TRUE(state.AddSegment(header));
+  EXPECT_EQ(state.DurationOf(header), 5000);
+  EXPECT_EQ(state.BufferedEndMs(), 10000);
+  header = Segment(3, 10000, 0);
+  header.timeRange = {10000 * 48, 0, 48000};
+  ASSERT_TRUE(state.AddSegment(header));
+  EXPECT_EQ(state.BufferedEndMs(), 15000);
+}

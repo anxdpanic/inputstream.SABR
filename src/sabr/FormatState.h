@@ -62,8 +62,15 @@ public:
   /*! \brief Whether a media segment is in the run held. */
   bool Holds(int32_t sequenceNumber) const;
 
+  /*!
+   * \brief A segment's duration: its header's, or for a header without one (a live stream's), the one
+   *        learned from consecutive segments' starts; 0 before there is one.
+   */
+  int64_t DurationOf(const MediaHeader& header) const;
+
 private:
   bool Follows(int32_t sequenceNumber) const;
+  void LearnDuration(const MediaHeader& header);
   void StartRun(const MediaHeader& header);
   void ExtendRun(const MediaHeader& header);
 
@@ -73,6 +80,9 @@ private:
   bool m_initialized = false;
   bool m_hasBuffered = false;
   BufferedRange m_buffered;
+  /*! The latest segment's start, and the duration learned from consecutive starts. */
+  int64_t m_lastStartMs = 0;
+  int64_t m_learnedDurationMs = 0;
 };
 
 } // namespace sabr
