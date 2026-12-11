@@ -63,7 +63,10 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
    - `SABR_REDIRECT` moves later requests to another address; `SABR_SEEK` moves playback.
    - `SABR_CONTEXT_UPDATE` and `SABR_CONTEXT_SENDING_POLICY` update the contexts.
    - `RELOAD_PLAYER_RESPONSE` asks for a fresh player response (see Reloads below).
-   - `SABR_ERROR` and `STREAM_PROTECTION_STATUS` 3 (attestation required) stop playback.
+   - `SABR_ERROR` `sabr.no_audio_selected` or `sabr.no_video_selected` refuses the selected format of one
+     stream (YouTube's ultra-low formats, 597 to 600): the Downloader drops it from the formats it adapts among
+     and switches to the remaining one nearest its bitrate (`FORMAT_REFUSED`). Other `SABR_ERROR`s, and
+     `STREAM_PROTECTION_STATUS` 3 (attestation required), stop playback.
 4. A failed request or a reply cut short is retried (three times, with growing pauses); the rest is fatal. A
    segment a reply broke off in is kept and named in the next request (`partial_segments`, with how many bytes
    are held); YouTube's server then resumes it from that offset (the media header's
