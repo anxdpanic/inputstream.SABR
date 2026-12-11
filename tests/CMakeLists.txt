@@ -21,6 +21,7 @@ set(TEST_SOURCES
   sabr/ErrorTest.cpp
   sabr/FormatStateTest.cpp
   sabr/MessagesTest.cpp
+  sabr/NResolverTest.cpp
   sabr/NSolverTest.cpp
   sabr/PlayerCacheTest.cpp
   sabr/PropertiesTest.cpp

@@ -28,6 +28,7 @@ set(CORE_SOURCES
   src/sabr/Error.cpp
   src/sabr/FormatState.cpp
   src/sabr/Messages.cpp
+  src/sabr/NResolver.cpp
   src/sabr/NSolver.cpp
   src/sabr/PlayerCache.cpp
   src/sabr/Properties.cpp
@@ -71,6 +72,7 @@ set(CORE_HEADERS
   src/sabr/Error.h
   src/sabr/FormatState.h
   src/sabr/Messages.h
+  src/sabr/NResolver.h
   src/sabr/NSolver.h
   src/sabr/PlayerCache.h
   src/sabr/Properties.h
