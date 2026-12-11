@@ -19,9 +19,14 @@ import urllib.request
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import ump  # noqa: E402
 
-UA = ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 '
-      '(KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1')
-CLIENT_ID, CLIENT_VERSION = 2, '2.20261210.01.00'
+# The client the saved response came from: CLIENT=mweb (default) or tv.
+CLIENTS = {
+    'mweb': (2, '2.20261210.01.00', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 '
+                                    '(KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'),
+    'tv': (7, '7.20260707.07.00', 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), '
+                                  'Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)'),
+}
+CLIENT_ID, CLIENT_VERSION, UA = CLIENTS[os.environ.get('CLIENT', 'mweb')]
 SABR_FLAGS = '&rn=1&ump=1&srfvp=1&alr=yes'
 
 

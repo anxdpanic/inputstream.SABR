@@ -38,6 +38,15 @@ Whether these tokens are "good" is open: every integrity token was 92 characters
 alike, a length bgutil users link to 403s (Brainicism/bgutil-ytdlp-pot-provider#285). YouTube didn't ask for a
 token here, so it couldn't be tested.
 
+**The signed-in TV player plays too.** TVHTML5 with the TV sign-in and the tcl TV player's 8-digit timestamp
+answers OK with a SABR address carrying `n` (`tv_probe.py`); with `n` solved against
+`tv-player-ias-tcl.js`, SABR requests return media with protection status 1 at 0 and 120 s, no PO token;
+unsolved, 403. Members-only videos weren't tried (no membership to test with).
+
+**Where the 43 s goes** (`n_profile.py`, first solve on the Vero, 42.5 s): meriyah parsing the player 24.1 s,
+astring generating code 4.1 s, the solver's own tree walk about 14 s. Inherent work on a 2.5 MB script, so the
+first solve per player version stays slow on the device; later solves come from the preprocessed cache.
+
 **yt-dlp as the reference.** yt-dlp 2026.12.06 (`ytdlp_ref.py`, run from its unpacked wheel) downloaded
 web_safari's HLS with and without the minted token, which showed the token wasn't the gate and led to the
 `signatureTimestamp` fix.
@@ -52,6 +61,8 @@ web_safari's HLS with and without the minted token, which showed the token wasn'
 | `node-bg.mjs` | the PC (Node) | the same steps in Node, with JSDOM, the shim, or a mix, and access traces |
 | `player_check.py` | the device | MWEB, WEB and web_safari player answers with and without the token |
 | `n_solve.py`, `n_cached.py`, `n_node.mjs` | the device / the PC | solve `n` with yt-dlp-ejs in qjs (cached) or Node |
+| `n_profile.py` | the device | times the solver's parse, code generation and the rest |
+| `tv_probe.py` | the device, inside Kodi | signed-in TV player response with the tcl player's timestamp |
 | `sabr_probe.py` | the device | one SABR request with and without the token, `n` solved or not |
 | `hls_n.py`, `hls_check.py`, `hls_walk.py` | the device | solve the HLS manifest's `n`, walk it to a segment |
 | `play_pot.py` | the device, inside Kodi | plays the MWEB address through inputstream.sabr and logs the position |
