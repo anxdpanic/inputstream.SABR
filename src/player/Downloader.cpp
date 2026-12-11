@@ -395,13 +395,24 @@ QualityInputs Downloader::CurrentInputs() const
   return inputs;
 }
 
+/*! The inputs with switching up held back while a live stream's last switch is recent. */
+QualityInputs Downloader::HeldInputs(QualityInputs inputs,
+                                     std::chrono::steady_clock::time_point lastSwitch) const
+{
+  if (m_session.IsLive() && std::chrono::steady_clock::now() - lastSwitch < m_timing.liveSwitchHold)
+    inputs.upSwitchAllowed = false;
+  return inputs;
+}
+
 void Downloader::ChooseVideoQuality(const QualityInputs& inputs)
 {
   if (m_candidates.empty())
     return;
-  const size_t next = ChooseVideo(m_candidates, m_currentCandidate, inputs);
+  const size_t next =
+      ChooseVideo(m_candidates, m_currentCandidate, HeldInputs(inputs, m_lastVideoSwitch));
   if (next == m_currentCandidate)
     return;
+  m_lastVideoSwitch = std::chrono::steady_clock::now();
   m_currentCandidate = next;
   m_session.SelectVideoFormat(m_candidates[next].format);
   if (m_onQuality)
@@ -412,9 +423,11 @@ void Downloader::ChooseAudioQuality(const QualityInputs& inputs)
 {
   if (m_trackFormats.size() < 2)
     return;
-  const size_t next = ChooseAudio(m_trackFormats, m_currentAudio, inputs);
+  const size_t next =
+      ChooseAudio(m_trackFormats, m_currentAudio, HeldInputs(inputs, m_lastAudioSwitch));
   if (next == m_currentAudio)
     return;
+  m_lastAudioSwitch = std::chrono::steady_clock::now();
   m_currentAudio = next;
   m_session.SwitchAudioFormat(m_trackFormats[next].format);
   if (m_onAudioQuality)

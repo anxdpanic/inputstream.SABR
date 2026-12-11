@@ -33,6 +33,11 @@ struct DownloaderTiming
   std::chrono::milliseconds idlePause{250};
   /*! The pause after a live stream's reply brought nothing new: it is at the live edge. */
   std::chrono::milliseconds liveEdgePause{1000};
+  /*!
+   * How long a live stream waits after a quality switch before switching up again: without the 10 s held a
+   * video needs, it would otherwise move back and forth between two formats.
+   */
+  std::chrono::milliseconds liveSwitchHold{30000};
 };
 
 /*! \brief Told about each quality switch: the format switched to and the bandwidth estimate. */
@@ -145,6 +150,8 @@ private:
   void AdaptQuality();
   bool PacedByEncoder(const ReplyStats& reply) const;
   QualityInputs CurrentInputs() const;
+  QualityInputs HeldInputs(QualityInputs inputs,
+                           std::chrono::steady_clock::time_point lastSwitch) const;
   void ChooseVideoQuality(const QualityInputs& inputs);
   void ChooseAudioQuality(const QualityInputs& inputs);
   AudioTrack ComparableFormat(const std::string& trackId) const;
@@ -181,6 +188,9 @@ private:
   /*! The playing track's formats, and which plays. */
   std::vector<AudioTrack> m_trackFormats;
   size_t m_currentAudio = 0;
+  /*! When each stream's quality last switched, for a live stream's hold. */
+  std::chrono::steady_clock::time_point m_lastVideoSwitch;
+  std::chrono::steady_clock::time_point m_lastAudioSwitch;
   std::optional<LiveMetadata> m_liveWindow;
   /*! An audio format chosen while downloading, applied while the thread is stopped; or a track whose
    *  format is chosen then (keeping the quality). */

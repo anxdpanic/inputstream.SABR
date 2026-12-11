@@ -31,6 +31,8 @@ struct QualityInputs
    * the newest segment playback is, not by the connection, so there it is 0.
    */
   int64_t upSwitchBufferMs = UP_SWITCH_BUFFER_MS;
+  /*! Whether switching up is allowed now (a live stream holds it a while after a switch). */
+  bool upSwitchAllowed = true;
 };
 
 /*!

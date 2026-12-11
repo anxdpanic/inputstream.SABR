@@ -165,3 +165,15 @@ TEST(PlayerQualityChooser, SwitchesUpWithLittleHeldWhenToldTo)
   inputs.upSwitchBufferMs = 0;
   EXPECT_EQ(ChooseVideo(LADDER, 1, inputs), 3u);
 }
+
+TEST(PlayerQualityChooser, HoldsSwitchingUpButNotDown)
+{
+  QualityInputs inputs = Inputs(100, 0, 30000);
+  inputs.upSwitchAllowed = false;
+  EXPECT_EQ(ChooseVideo(LADDER, 1, inputs), 1u);
+  EXPECT_EQ(ChooseVideo(LADDER, 3, Inputs(4, 0, 0)), 1u);
+  QualityInputs slow = Inputs(4, 0, 0);
+  slow.upSwitchAllowed = false;
+  EXPECT_EQ(ChooseVideo(LADDER, 3, slow), 1u);
+  EXPECT_EQ(ChooseAudio(AudioFormats(), 3, inputs), 3u);
+}
