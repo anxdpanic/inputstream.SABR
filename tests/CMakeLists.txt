@@ -5,6 +5,7 @@ include(GoogleTest)
 set(TEST_SOURCES
   demux/DemuxerTest.cpp
   demux/TrackBufferTest.cpp
+  js/EngineTest.cpp
   media/CodecProfileTest.cpp
   mp4/BoxesTest.cpp
   mp4/ColourTest.cpp
@@ -20,6 +21,9 @@ set(TEST_SOURCES
   sabr/ErrorTest.cpp
   sabr/FormatStateTest.cpp
   sabr/MessagesTest.cpp
+  sabr/NResolverTest.cpp
+  sabr/NSolverTest.cpp
+  sabr/PlayerCacheTest.cpp
   sabr/PropertiesTest.cpp
   sabr/ReloadTest.cpp
   sabr/RequestTest.cpp
@@ -28,8 +32,10 @@ set(TEST_SOURCES
   ump/PartParserTest.cpp
   util/Base64Test.cpp
   util/GzipTest.cpp
+  util/NParamTest.cpp
   util/PercentDecodeTest.cpp
   util/QueryTest.cpp
+  util/RunWithStackTest.cpp
   webm/ClusterTest.cpp
   webm/ColourTest.cpp
   webm/EbmlTest.cpp

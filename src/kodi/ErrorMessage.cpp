@@ -45,6 +45,8 @@ uint32_t MessageId(ErrorKind kind)
       return 30012;
     case ErrorKind::AUDIO_CODEC_UNSUPPORTED:
       return 30013;
+    case ErrorKind::N_UNSOLVED:
+      return 30014;
   }
   return 0;
 }

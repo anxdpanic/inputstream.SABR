@@ -47,6 +47,8 @@ const char* Template(ErrorKind kind)
       return "the video format's codec isn't supported";
     case ErrorKind::AUDIO_CODEC_UNSUPPORTED:
       return "the audio format's codec isn't supported";
+    case ErrorKind::N_UNSOLVED:
+      return "the address's n couldn't be solved: %s";
   }
   return "unknown error";
 }

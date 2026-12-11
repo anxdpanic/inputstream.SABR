@@ -36,6 +36,6 @@ TEST(SabrError, PutsTheDetailInTheDescription)
 TEST(SabrError, DescribesEveryKind)
 {
   for (int kind = static_cast<int>(ErrorKind::NONE);
-       kind <= static_cast<int>(ErrorKind::AUDIO_CODEC_UNSUPPORTED); ++kind)
+       kind <= static_cast<int>(ErrorKind::N_UNSOLVED); ++kind)
     EXPECT_NE(Describe({static_cast<ErrorKind>(kind), "x"}), "unknown error") << kind;
 }

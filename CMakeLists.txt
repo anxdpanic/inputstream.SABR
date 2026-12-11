@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.11)
 project(inputstream.sabr CXX)
 
 option(BUILD_ADDON "Build the Kodi add-on (needs Kodi's development files)" ON)
@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CORE_SOURCES
   src/demux/Demuxer.cpp
   src/demux/TrackBuffer.cpp
+  src/js/Engine.cpp
   src/media/CodecProfile.cpp
   src/mp4/Boxes.cpp
   src/mp4/Colour.cpp
@@ -27,6 +28,9 @@ set(CORE_SOURCES
   src/sabr/Error.cpp
   src/sabr/FormatState.cpp
   src/sabr/Messages.cpp
+  src/sabr/NResolver.cpp
+  src/sabr/NSolver.cpp
+  src/sabr/PlayerCache.cpp
   src/sabr/Properties.cpp
   src/sabr/Reload.cpp
   src/sabr/Request.cpp
@@ -35,8 +39,10 @@ set(CORE_SOURCES
   src/ump/PartParser.cpp
   src/util/Base64.cpp
   src/util/Gzip.cpp
+  src/util/NParam.cpp
   src/util/PercentDecode.cpp
   src/util/Query.cpp
+  src/util/RunWithStack.cpp
   src/webm/Cluster.cpp
   src/webm/Colour.cpp
   src/webm/Ebml.cpp
@@ -47,6 +53,7 @@ set(CORE_HEADERS
   src/demux/Demuxer.h
   src/demux/Packet.h
   src/demux/TrackBuffer.h
+  src/js/Engine.h
   src/media/CodecProfile.h
   src/media/Track.h
   src/mp4/Boxes.h
@@ -65,6 +72,9 @@ set(CORE_HEADERS
   src/sabr/Error.h
   src/sabr/FormatState.h
   src/sabr/Messages.h
+  src/sabr/NResolver.h
+  src/sabr/NSolver.h
+  src/sabr/PlayerCache.h
   src/sabr/Properties.h
   src/sabr/Reload.h
   src/sabr/Request.h
@@ -75,8 +85,10 @@ set(CORE_HEADERS
   src/ump/PartType.h
   src/util/Base64.h
   src/util/Gzip.h
+  src/util/NParam.h
   src/util/PercentDecode.h
   src/util/Query.h
+  src/util/RunWithStack.h
   src/webm/Cluster.h
   src/webm/Colour.h
   src/webm/Ebml.h
@@ -93,7 +105,8 @@ if(WIN32)
   set(ZLIB_USE_STATIC_LIBS ON)
 endif()
 find_package(ZLIB REQUIRED)
-target_link_libraries(sabr_core PUBLIC Threads::Threads ZLIB::ZLIB)
+include(cmake/QuickJS.cmake)
+target_link_libraries(sabr_core PUBLIC Threads::Threads ZLIB::ZLIB quickjs)
 
 if(BUILD_ADDON)
   # Kodi's AddonHelpers (through find_package(Kodi)) builds and packages the add-on. Kodi_DIR is the folder

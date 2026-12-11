@@ -39,6 +39,8 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 | `sabr/ContextStore` | the SABR contexts the server hands out and which of them to send back |
 | `sabr/Session` | one request at a time: build it, send it, read the reply, reassemble segments, keep the cookie, contexts, redirect, backoff and readahead target |
 | `sabr/Properties` | turn the caller's ListItem properties into the session's configuration |
+| `sabr/NResolver`, `NSolver`, `PlayerCache`, `util/NParam` | solve an address's `n` with the caller's player script: prepare the player once per version, keep it, answer challenges (see Addresses with `n`) |
+| `js/Engine`, `util/RunWithStack` | a QuickJS runtime that runs scripts within limits on memory, stack and time; a thread with a large stack for it |
 | `player/Downloader` | run the session on its own thread, ahead of playback by the server's readahead target, with retries; adapt the quality and apply audio track choices |
 | `player/BandwidthEstimator`, `QualityChooser` | an averaged bandwidth estimate from reply sizes and times; the video format to play next |
 | `media/Track` | what a container parser reports, whatever the container: the track (with its colour description), and each sample's times and place |
@@ -137,6 +139,32 @@ request working in between, a reload that fails, or a reload request with no `re
 
 Segment times come from each media header's time range (ticks at a timescale): YouTube leaves the header's
 millisecond fields out.
+
+## Addresses with `n`
+
+The web and TV clients' addresses carry `n`, a challenge googlevideo checks: each request is refused (HTTP 403)
+until `n` is replaced by the answer the player script that issued the address computes from it. With
+`player_url`, `CInputStream` makes an `NResolver`, which solves the address's `n` before the Session starts
+and each reloaded address's after the reload.
+
+The answer comes from yt-dlp-ejs, yt-dlp's solver, which finds the `n` computation in the player script by
+parsing it (meriyah) and extracting the functions it needs (astring), running here on QuickJS-ng:
+
+- `NSolver` has two calls, each in a fresh `js::Engine` on a thread with a 16 MB stack (the parser recurses
+  deeply; default thread stacks are 512 KB on macOS and about 1 MB on Android and Windows):
+  `PreparePlayer` parses a player script into the solver's preprocessed form, and `SolveN` answers one
+  challenge against that form.
+- Preparing is the slow step: on a Vero V about 42 s of which 24 s is parsing the 2.5 MB script, 4 s
+  generating code and 14 s the solver's own walk (measured December 2026), 58 s with fetching the player
+  and the first answer. Kodi shows a notice meanwhile (`AnnouncePreparing`). The preprocessed form (about
+  4 MB) is kept by `PlayerCache` in the add-on's profile folder, one file per player variant
+  (`tv-player-ias-tcl.js`, `base.js`) headed by the player version it came from, so a new version replaces it.
+- With the prepared form at hand an answer takes about 2 s; `NResolver` remembers each answer for the
+  playback.
+
+The engine's limits (384 MB, an 8 MB JavaScript stack, 3 minutes per call) are well above what the solver
+needs (under 128 MB and 128 KB of stack on the Vero). When `n` can't be solved, playback stops with its own
+message; a reload whose `n` can't be solved counts as a failed reload.
 
 ## Threads
 
@@ -251,13 +279,15 @@ Kodi frees it with FFmpeg's allocator.
 - Captions come only as subtitle files from the caller. SABR has a field for caption formats
   (`selected_caption_format_ids`), but none of the clients whose SABR addresses play without a PO token
   (visionOS, iOS, Android, TV) lists a caption format in `adaptiveFormats` (checked December 2026); the web
-  clients, which might, refuse playback without one.
+  clients haven't been checked for them.
 - Live: quality is measured only from the replies that come well faster than the stream is made, so it
   settles more slowly than for a video. Premieres take the same path as live streams but haven't been
   tried (none was playing when looked for), nor has a broadcast's end.
 - Quality adapts among the formats the caller passes, whatever their codecs; the caller decides which the
   device decodes well. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
-  attestation stop with an error saying so.
+  attestation stop with an error saying so. None of the clients tried did, with `n` solved (December 2026).
+- Only `n` is solved; YouTube's signature challenge (`sig`) isn't needed, as SABR addresses aren't signed
+  with it.
 - A gzip-compressed segment reaches Kodi only once all of it has arrived.
 - Brotli-compressed segments and encrypted formats are refused.

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <addon
   id="inputstream.sabr"
-  version="21.0.0"
+  version="21.1.0"
   name="InputStream SABR"
   provider-name="anxdpanic">
   <requires>@ADDON_DEPENDS@</requires>
@@ -10,7 +10,7 @@
     name="sabr"
     extension=""
     tags="true"
-    listitemprops="ustreamer_config|audio_format|audio_tracks|video_format|video_formats|max_bandwidth|client_name|client_version|po_token|reload_url|user_agent"
+    listitemprops="ustreamer_config|audio_format|audio_tracks|video_format|video_formats|max_bandwidth|client_name|client_version|po_token|reload_url|player_url|user_agent"
     library_@PLATFORM@="@LIBRARY_FILENAME@"/>
   <extension point="xbmc.addon.metadata">
     <summary lang="en_GB">Plays YouTube's server ABR (SABR) streams</summary>
