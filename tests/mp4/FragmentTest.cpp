@@ -5,6 +5,7 @@
  */
 
 #include "Mp4Builder.h"
+#include "Mp4Samples.h"
 #include "mp4/Fragment.h"
 
 #include <gtest/gtest.h>
@@ -140,4 +141,39 @@ TEST(Mp4Fragment, ReadsNothingFromASegmentWithoutMoof)
   std::vector<Sample> samples;
   ASSERT_TRUE(ParseFragments(segment.data(), segment.size(), track, samples));
   EXPECT_TRUE(samples.empty());
+}
+
+TEST(Mp4Fragment, ReadsTheSamplesThatHaveArrived)
+{
+  // Three one-byte samples; the mdat's last byte (the third sample) hasn't arrived.
+  const Bytes segment = MediaSegmentFor(9000, 3000, 3, 10);
+  TrackInfo track;
+  std::vector<Sample> samples;
+  ASSERT_TRUE(ParseAvailableFragments(segment.data(), segment.size() - 1, track, samples));
+  ASSERT_EQ(samples.size(), 2u);
+  EXPECT_EQ(samples[0].dts, 9000);
+  EXPECT_EQ(segment[samples[1].offset], 11);
+}
+
+TEST(Mp4Fragment, ReadsNothingBeforeTheMoofHasArrived)
+{
+  const Bytes segment = MediaSegmentFor(0, 3000, 3, 10);
+  TrackInfo track;
+  std::vector<Sample> samples;
+  ASSERT_TRUE(ParseAvailableFragments(segment.data(), 20, track, samples));
+  EXPECT_TRUE(samples.empty());
+  ASSERT_TRUE(ParseAvailableFragments(segment.data(), 3, track, samples));
+  EXPECT_TRUE(samples.empty());
+}
+
+TEST(Mp4Fragment, ReadsAWholeSegmentAsParseFragmentsDoes)
+{
+  const Bytes segment = MediaSegmentFor(0, 3000, 3, 10);
+  TrackInfo track;
+  std::vector<Sample> available;
+  std::vector<Sample> whole;
+  ASSERT_TRUE(ParseAvailableFragments(segment.data(), segment.size(), track, available));
+  ASSERT_TRUE(ParseFragments(segment.data(), segment.size(), track, whole));
+  ASSERT_EQ(available.size(), whole.size());
+  EXPECT_EQ(available[2].offset, whole[2].offset);
 }

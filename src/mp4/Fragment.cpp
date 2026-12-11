@@ -8,6 +8,9 @@
 
 #include "Boxes.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace sabr::mp4
 {
 
@@ -175,6 +178,17 @@ bool ParseMoof(const Box& moof,
   return !children.Failed();
 }
 
+/*! Whether a box header that fits in the data says the box does too. */
+bool BoxFits(const uint8_t* data, size_t size)
+{
+  ByteReader reader(data, size);
+  uint64_t boxSize = reader.U32();
+  reader.Skip(4);
+  if (boxSize == 1)
+    boxSize = reader.U64();
+  return !reader.Failed() && boxSize != 0 && boxSize <= size;
+}
+
 } // namespace
 
 bool ParseFragments(const uint8_t* data,
@@ -194,6 +208,34 @@ bool ParseFragments(const uint8_t* data,
       return false;
   }
   return !reader.Failed();
+}
+
+bool ParseAvailableFragments(const uint8_t* data,
+                             size_t available,
+                             const TrackInfo& track,
+                             std::vector<Sample>& samples)
+{
+  // A sample's place is checked against what has arrived below, not against the segment's end.
+  constexpr size_t UNKNOWN_END = std::numeric_limits<size_t>::max();
+  std::vector<Sample> found;
+  size_t pos = 0;
+  int64_t nextDecodeTime = 0;
+  while (pos < available && BoxFits(data + pos, available - pos))
+  {
+    BoxReader reader(data + pos, available - pos);
+    Box box;
+    reader.Next(box);
+    if (box.type == FourCC("moof") &&
+        !ParseMoof(box, pos, UNKNOWN_END, track, nextDecodeTime, found))
+      return false;
+    pos = static_cast<size_t>(box.data + box.size - data);
+  }
+  // A box still arriving (the mdat, usually) is all that stops the walk: its samples count when here.
+  const auto arrived = [available](const Sample& sample)
+  { return sample.offset <= available && sample.size <= available - sample.offset; };
+  const auto firstMissing = std::find_if_not(found.begin(), found.end(), arrived);
+  samples.insert(samples.end(), found.begin(), firstMissing);
+  return true;
 }
 
 } // namespace sabr::mp4

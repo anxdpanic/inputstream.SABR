@@ -30,4 +30,14 @@ bool ParseFragments(const uint8_t* data,
                     const TrackInfo& track,
                     std::vector<Sample>& samples);
 
+/*!
+ * \brief Lists the samples of a segment still arriving whose bytes are all here: those of each complete
+ *        moof whose data lies within the `available` bytes, in order.
+ * \return false when a complete moof is malformed.
+ */
+bool ParseAvailableFragments(const uint8_t* data,
+                             size_t available,
+                             const TrackInfo& track,
+                             std::vector<Sample>& samples);
+
 } // namespace sabr::mp4
