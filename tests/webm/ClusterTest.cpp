@@ -155,3 +155,25 @@ TEST(WebmCluster, RefusesAShortBlockHeader)
   media::TrackInfo track = Track();
   EXPECT_FALSE(webm::ParseClusters(segment.data(), segment.size(), track, samples));
 }
+
+TEST(WebmCluster, ReadsTheBlocksThatHaveArrivedButTheLast)
+{
+  const Bytes segment =
+      Cluster(0, Cat({SimpleBlock(1, 0, true, {1}), SimpleBlock(1, 20, false, {2}),
+                      SimpleBlock(1, 40, false, {3}), SimpleBlock(1, 60, false, {4})}));
+  // The last block's final byte hasn't arrived: blocks 1 to 3 are here, and 3 is held back.
+  std::vector<media::Sample> samples;
+  ASSERT_TRUE(webm::ParseAvailableClusters(segment.data(), segment.size() - 1, Track(), samples));
+  ASSERT_EQ(samples.size(), 2u);
+  EXPECT_EQ(samples[1].pts, 20);
+  EXPECT_EQ(samples[1].duration, 20u);
+  EXPECT_EQ(segment[samples[1].offset], 2);
+}
+
+TEST(WebmCluster, ReadsNothingFromTheFirstBytes)
+{
+  const Bytes segment = Cluster(0, SimpleBlock(1, 0, true, {1}));
+  std::vector<media::Sample> samples;
+  ASSERT_TRUE(webm::ParseAvailableClusters(segment.data(), 3, Track(), samples));
+  EXPECT_TRUE(samples.empty());
+}

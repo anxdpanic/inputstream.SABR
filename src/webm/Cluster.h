@@ -32,4 +32,14 @@ bool ParseClusters(const uint8_t* data,
                    const media::TrackInfo& track,
                    std::vector<media::Sample>& samples);
 
+/*!
+ * \brief Lists the blocks of a segment still arriving that are all here, but the last of them: its
+ *        duration may come from the block after it.
+ * \return false when a complete block is malformed.
+ */
+bool ParseAvailableClusters(const uint8_t* data,
+                            size_t available,
+                            const media::TrackInfo& track,
+                            std::vector<media::Sample>& samples);
+
 } // namespace sabr::webm

@@ -98,9 +98,14 @@ bool AddBlockGroup(const Element& group,
   return true;
 }
 
+/*!
+ * Reads a cluster's blocks. In a segment still arriving (`partial`), a child cut off at the end ends the
+ * cluster for now; in a whole segment it makes the segment malformed.
+ */
 bool ParseCluster(const Element& cluster,
                   const uint8_t* base,
                   const media::TrackInfo& track,
+                  bool partial,
                   std::vector<media::Sample>& samples)
 {
   int64_t clusterTime = 0;
@@ -109,6 +114,8 @@ bool ParseCluster(const Element& cluster,
   bool ok = true;
   while (ok && children.Next(child))
   {
+    if (child.truncated)
+      return partial;
     if (child.id == ID_TIMECODE)
       clusterTime = static_cast<int64_t>(ReadUnsigned(child));
     else if (child.id == ID_SIMPLE_BLOCK)
@@ -147,11 +154,33 @@ bool ParseClusters(const uint8_t* data,
   Element element;
   while (reader.Next(element))
   {
-    if (element.id == ID_CLUSTER && !ParseCluster(element, data, track, found))
+    if (element.id == ID_CLUSTER && !ParseCluster(element, data, track, false, found))
       return false;
   }
   if (reader.Failed())
     return false;
+  FillDurations(found, track.defaultSampleDuration);
+  samples.insert(samples.end(), found.begin(), found.end());
+  return true;
+}
+
+bool ParseAvailableClusters(const uint8_t* data,
+                            size_t available,
+                            const media::TrackInfo& track,
+                            std::vector<media::Sample>& samples)
+{
+  std::vector<media::Sample> found;
+  ElementReader reader(data, available);
+  Element element;
+  // An element header cut off at the end of what has arrived just ends the walk.
+  while (reader.Next(element))
+  {
+    if (element.id == ID_CLUSTER && !ParseCluster(element, data, track, true, found))
+      return false;
+  }
+  if (found.empty())
+    return true;
+  found.pop_back();
   FillDurations(found, track.defaultSampleDuration);
   samples.insert(samples.end(), found.begin(), found.end());
   return true;
