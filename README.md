@@ -34,6 +34,7 @@ and pass these properties:
 | `inputstream.sabr.max_bandwidth` | no | the most bandwidth the quality choice may use, bits per second, to limit data use |
 | `inputstream.sabr.po_token` | no | a PO token, base64 |
 | `inputstream.sabr.reload_url` | no | an `http://` or `https://` address the add-on GETs for a fresh player response; see [Reloads](#reloads) |
+| `inputstream.sabr.player_url` | no | the address of the player script the player response was issued with, to solve the address's `n`; see [Addresses with `n`](#addresses-with-n) |
 | `inputstream.sabr.user_agent` | no | the User-Agent to send; use the client's own |
 
 ```python
@@ -90,11 +91,27 @@ WebM (`video/webm` with `vp9`, `audio/webm` with `opus`), each stream in either.
 to the IP address that asked for the player response, so the request has to come from the same device.
 [tools/play.py](tools/play.py) is a working example.
 
+### Addresses with `n`
+
+The web and TV clients' SABR addresses carry an `n` parameter, and googlevideo refuses them (HTTP 403) until
+`n` is replaced by what YouTube's player script computes from it. Pass `player_url`, the address of that
+player script, and the add-on solves `n` itself before the first request and after every reload, with
+yt-dlp's solver ([yt-dlp-ejs](https://github.com/yt-dlp/ejs)) running in an embedded JavaScript engine
+([QuickJS-ng](https://github.com/quickjs-ng/quickjs)). For the TV client that is the `tv-player-ias-tcl.js`
+of the player version the TV page loads; for a web client, the page's `PLAYER_JS_URL`.
+
+Reading a new player version is slow on a small device, about a minute on a Vero V, and Kodi shows a notice
+while it happens; it is kept in the add-on's profile folder, so later playbacks with that version solve `n` in
+a second or two. The player request itself must carry the same player's `signatureTimestamp` (all of its
+digits, 8 for a tcl player) in `playbackContext.contentPlaybackContext`, or YouTube answers with addresses
+that are refused whatever `n` becomes. App clients (Android, iOS, visionOS) carry no `n` and need no
+`player_url`.
+
 ## Layout
 
 | Folder | Holds |
 |---|---|
-| `inputstream.sabr/` | the add-on's `addon.xml` template and its English strings (`resources/language`) |
+| `inputstream.sabr/` | the add-on's `addon.xml` template, its English strings (`resources/language`) and yt-dlp's `n` solver (`resources/ejs`, updated with `tools/update-ejs.py`) |
 | `src/` | the add-on: protocol, MP4 parsing and buffering in plain C++ (`sabr_core`), Kodi's API in `src/kodi/` |
 | `tests/` | googletest suites for `sabr_core`, one file per module |
 | `tools/` | `vero-build.sh` (build, test and install on a device over ssh), `play.py` (play a video through the add-on) |
@@ -103,4 +120,6 @@ to the IP address that asked for the player response, so the request has to come
 
 ## License
 
-GPL-2.0-or-later; see [LICENSE](LICENSE).
+GPL-2.0-or-later; see [LICENSE](LICENSE). Built in: QuickJS-ng (MIT,
+[resources/licenses/quickjs-ng.txt](inputstream.sabr/resources/licenses/quickjs-ng.txt)), and yt-dlp-ejs
+(Unlicense, bundling astring under MIT and meriyah under ISC, their licences in the scripts' headers).
