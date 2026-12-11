@@ -33,10 +33,12 @@ def read(path):
         return handle.read()
 
 
-def player_script(ytcfg_path):
-    url = 'https://www.youtube.com' + json.loads(read(ytcfg_path))['PLAYER_JS_URL']
-    if os.environ.get('VARIANT') == 'tv':
-        url = re.sub(r'/player_ias\.vflset/.*', '/tv-player-ias.vflset/tv-player-ias.js', url)
+def player_script(source):
+    """The player script: from a ytcfg.json's PLAYER_JS_URL, or from a .txt file holding its address."""
+    if source.endswith('.txt'):
+        url = read(source).strip()
+    else:
+        url = 'https://www.youtube.com' + json.loads(read(source))['PLAYER_JS_URL']
     with urllib.request.urlopen(url, timeout=30) as reply:
         return url, reply.read().decode('utf-8')
 
