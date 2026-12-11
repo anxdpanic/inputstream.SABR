@@ -127,6 +127,8 @@ struct SabrSeek
 {
   int64_t seekMediaTime = 0;
   int32_t timescale = 0;
+  /*! Why the server moved playback (misc.SeekSource); 0 when it doesn't say. */
+  int32_t source = 0;
 
   /*! \brief The seek target in milliseconds, or 0 without a timescale. */
   int64_t TimeMs() const;

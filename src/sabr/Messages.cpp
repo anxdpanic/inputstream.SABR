@@ -269,6 +269,8 @@ bool DecodeSabrSeek(const std::vector<uint8_t>& payload, SabrSeek& seek)
                           seek.seekMediaTime = static_cast<int64_t>(f.value);
                         else if (f.number == 2)
                           seek.timescale = static_cast<int32_t>(f.value);
+                        else if (f.number == 3)
+                          seek.source = static_cast<int32_t>(f.value);
                       });
 }
 

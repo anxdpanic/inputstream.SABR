@@ -958,3 +958,36 @@ TEST(SabrSession, StartsAVideoAtItsBeginning)
   EXPECT_FALSE(session.IsLive());
   EXPECT_EQ(session.PlayerTimeMs(), 0);
 }
+
+TEST(SabrSession, IgnoresALiveDvrSeekTheServerAnswersASwitchWith)
+{
+  Bytes reply = FirstReply();
+  Writer seek;
+  seek.Varint(1, 2000);
+  seek.Varint(2, 1000);
+  seek.Varint(3, 11);
+  AddPart(reply, ump::PART_SABR_SEEK, seek.Data());
+  FakeTransport transport;
+  transport.replies = {reply, Bytes{}};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(session.PlayerTimeMs(), 0);
+  EXPECT_EQ(session.BufferedEndMs(), 5000);
+}
+
+TEST(SabrSession, FollowsASeekToTheHead)
+{
+  Writer seek;
+  seek.Varint(1, 2000);
+  seek.Varint(2, 1000);
+  seek.Varint(3, 10);
+  Bytes reply;
+  AddPart(reply, ump::PART_SABR_SEEK, seek.Data());
+  FakeTransport transport;
+  transport.replies = {reply};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(session.PlayerTimeMs(), 2000);
+}

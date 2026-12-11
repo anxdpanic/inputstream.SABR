@@ -24,6 +24,8 @@ constexpr int32_t ATTESTATION_REQUIRED = 3;
 // MediaHeader compression_type values
 constexpr int32_t UNCOMPRESSED = 0;
 constexpr int32_t GZIP = 1;
+// SabrSeek seek_source (misc.SeekSource)
+constexpr int32_t SEEK_SOURCE_LIVE_DVR_USER_SEEK = 11;
 // What YouTube's own players add to a SABR address, besides the request number.
 constexpr const char* URL_FLAGS = "&ump=1&srfvp=1&alr=yes";
 } // namespace
@@ -500,6 +502,10 @@ bool Session::OnSabrSeek(const std::vector<uint8_t>& payload)
   SabrSeek seek;
   if (!DecodeSabrSeek(payload, seek))
     return Fail(ErrorKind::MALFORMED_REPLY, "seek");
+  // In a live stream the server answers a format switch by moving playback to the new format's segment
+  // boundary (a DVR seek); going along would drop all that is held, as YouTube's web player doesn't.
+  if (seek.source == SEEK_SOURCE_LIVE_DVR_USER_SEEK)
+    return true;
   Seek(seek.TimeMs());
   return true;
 }
