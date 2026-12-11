@@ -958,3 +958,41 @@ TEST(SabrSession, StartsAVideoAtItsBeginning)
   EXPECT_FALSE(session.IsLive());
   EXPECT_EQ(session.PlayerTimeMs(), 0);
 }
+
+namespace
+{
+Bytes WithSeek(Bytes reply, int64_t timeMs, int32_t source)
+{
+  Writer seek;
+  seek.Varint(1, static_cast<uint64_t>(timeMs));
+  seek.Varint(2, 1000);
+  seek.Varint(3, static_cast<uint64_t>(source));
+  AddPart(reply, ump::PART_SABR_SEEK, seek.Data());
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, KeepsWhatIsHeldOnASeekWithinIt)
+{
+  // Both streams are held from 0 to 5 s; the server moves playback to 2 s.
+  FakeTransport transport;
+  transport.replies = {WithSeek(FirstReply(), 2000, 11), Bytes{}};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(session.PlayerTimeMs(), 2000);
+  EXPECT_EQ(session.BufferedEndMs(), 5000);
+  session.Fetch(sink);
+  EXPECT_EQ(BufferedDurationsByItag(transport.bodies[1]).at(AUDIO_ITAG), 5000u);
+}
+
+TEST(SabrSession, StartsOverOnASeekPastWhatIsHeld)
+{
+  FakeTransport transport;
+  transport.replies = {WithSeek(FirstReply(), 60000, 10)};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(session.PlayerTimeMs(), 60000);
+  EXPECT_EQ(session.BufferedEndMs(), 0);
+}

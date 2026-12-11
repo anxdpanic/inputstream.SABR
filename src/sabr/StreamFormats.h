@@ -57,6 +57,9 @@ public:
   /*! \brief Where the stream is held to. Only meaningful when Held(). */
   int64_t HeldEndMs() const;
 
+  /*! \brief Whether a time lies in what is held, of the current format or the old one. */
+  bool Holds(int64_t timeMs) const;
+
   /*! \brief Adds what the request reports as held: the current format's run and the old one's. */
   void AddBufferedRanges(std::vector<BufferedRange>& ranges) const;
 

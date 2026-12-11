@@ -51,6 +51,16 @@ int64_t StreamFormats::HeldEndMs() const
   return m_current.HasBuffered() ? m_current.BufferedEndMs() : m_retiring->BufferedEndMs();
 }
 
+bool StreamFormats::Holds(int64_t timeMs) const
+{
+  const auto contains = [timeMs](const FormatState& format)
+  {
+    return format.HasBuffered() && timeMs >= format.Buffered().startTimeMs &&
+           timeMs <= format.BufferedEndMs();
+  };
+  return contains(m_current) || (m_retiring && contains(*m_retiring));
+}
+
 void StreamFormats::AddBufferedRanges(std::vector<BufferedRange>& ranges) const
 {
   if (m_current.HasBuffered())

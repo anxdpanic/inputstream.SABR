@@ -500,7 +500,15 @@ bool Session::OnSabrSeek(const std::vector<uint8_t>& payload)
   SabrSeek seek;
   if (!DecodeSabrSeek(payload, seek))
     return Fail(ErrorKind::MALFORMED_REPLY, "seek");
-  Seek(seek.TimeMs());
+  // A seek within what is held (a live stream's answer to a format switch moves playback to the new
+  // format's segment boundary) keeps it: dropping it makes the server send it again, and seek again.
+  const int64_t target = seek.TimeMs();
+  if (m_audio.Holds(target) && m_video.Holds(target))
+  {
+    m_playerTimeMs = target;
+    return true;
+  }
+  Seek(target);
   return true;
 }
 
