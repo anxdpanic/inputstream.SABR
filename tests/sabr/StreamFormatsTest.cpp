@@ -69,3 +69,26 @@ TEST(SabrStreamFormats, KeepsTheOldFormatWhenTheNewOneIsReplacedBeforeArriving)
   stream.AddInitializedFormats(initialized);
   EXPECT_EQ(initialized, (std::vector<FormatId>{OLD}));
 }
+
+TEST(SabrStreamFormats, KeepsALiveFormatBeingSwitchedAway)
+{
+  // A live stream's format holds segments without an init segment.
+  StreamFormats stream(OLD);
+  MediaHeader header;
+  header.itag = OLD.itag;
+  header.sequenceNumber = 3059239;
+  header.startMs = 5000;
+  header.durationMs = 5000;
+  header.timeRange = {5000, 5000, 1000};
+  stream.Current().AddSegment(header);
+  stream.SwitchTo(NEW, 3000);
+  EXPECT_TRUE(stream.Switching());
+  EXPECT_EQ(stream.SwitchStartMs(), 10000);
+  std::vector<BufferedRange> ranges;
+  stream.AddBufferedRanges(ranges);
+  ASSERT_EQ(ranges.size(), 1u);
+  EXPECT_EQ(ranges[0].formatId, OLD);
+  std::vector<FormatId> initialized;
+  stream.AddInitializedFormats(initialized);
+  EXPECT_TRUE(initialized.empty());
+}

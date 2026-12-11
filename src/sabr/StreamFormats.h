@@ -60,7 +60,8 @@ public:
   /*! \brief Adds what the request reports as held: the current format's run and the old one's. */
   void AddBufferedRanges(std::vector<BufferedRange>& ranges) const;
 
-  /*! \brief Adds the formats whose init segments arrived, the old one included. */
+  /*! \brief Adds the formats whose init segments arrived, the old one included (a live stream's have
+   *         none: each segment carries its own). */
   void AddInitializedFormats(std::vector<FormatId>& formats) const;
 
 private:

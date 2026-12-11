@@ -21,7 +21,8 @@ void StreamFormats::SwitchTo(const FormatId& format, int64_t playerTimeMs)
     return;
   }
   m_switchStartMs = Held() ? HeldEndMs() : playerTimeMs;
-  if (m_current.Initialized())
+  // A live stream's formats have no init segments, so what they hold is what counts.
+  if (m_current.Initialized() || m_current.HasBuffered())
     m_retiring = m_current;
   m_current = FormatState(format);
 }
@@ -63,7 +64,7 @@ void StreamFormats::AddInitializedFormats(std::vector<FormatId>& formats) const
 {
   if (m_current.Initialized())
     formats.push_back(m_current.Id());
-  if (m_retiring)
+  if (m_retiring && m_retiring->Initialized())
     formats.push_back(m_retiring->Id());
 }
 
