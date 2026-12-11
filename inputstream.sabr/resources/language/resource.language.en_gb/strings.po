@@ -84,3 +84,13 @@ msgstr ""
 msgctxt "#30013"
 msgid "The audio's format isn't supported"
 msgstr ""
+
+#. YouTube's player is the code YouTube's own apps run; the stream's address can't be used without it
+msgctxt "#30014"
+msgid "YouTube's player couldn't be read for this stream"
+msgstr ""
+
+#. Shown while the add-on reads a new version of YouTube's player, which takes a while once per version
+msgctxt "#30015"
+msgid "Reading YouTube's new player, this takes a moment"
+msgstr ""

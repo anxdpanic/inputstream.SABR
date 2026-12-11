@@ -13,7 +13,10 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 
+#include <kodi/Filesystem.h>
 #include <kodi/General.h>
 
 namespace sabr
@@ -25,6 +28,18 @@ namespace
 constexpr std::chrono::milliseconds TRACK_TIMEOUT{20000};
 constexpr std::chrono::milliseconds PACKET_WAIT{100};
 constexpr const char* LOG_PREFIX = "inputstream.sabr: ";
+/*! The notice shown while a new player version is prepared (see NSolver.h). */
+constexpr uint32_t PREPARING_MESSAGE = 30015;
+
+/*! A whole file's bytes; false when it can't be read or is empty. */
+bool ReadFileText(const std::string& path, std::string& text)
+{
+  std::ifstream in(path, std::ios::binary);
+  if (!in)
+    return false;
+  text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+  return !text.empty();
+}
 
 } // namespace
 
@@ -98,6 +113,7 @@ void CInputStream::Close()
   m_downloader.reset();
   m_demuxer.reset();
   m_session.reset();
+  m_nResolver.reset();
   m_transport.reset();
 }
 
@@ -238,6 +254,8 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
     return false;
   }
   m_transport = std::make_unique<KodiTransport>(playback.userAgent);
+  if (!SolveAddressN(playback))
+    return false;
   m_session = std::make_unique<Session>(playback.session, *m_transport);
   m_demuxer = std::make_unique<demux::Demuxer>();
   m_downloader = std::make_unique<player::Downloader>(*m_session, *m_demuxer);
@@ -258,13 +276,74 @@ player::Reloader CInputStream::MakeReloader(const std::string& reloadUrl)
 {
   return [this, reloadUrl](ReloadReason reason, const std::string& token, ReloadInfo& info)
   {
-    const bool reloaded = RequestReload(*m_transport, reloadUrl, reason, token, info);
+    const bool reloaded =
+        RequestReload(*m_transport, reloadUrl, reason, token, info) && SolveReloadedN(info);
     kodi::Log(reloaded ? ADDON_LOG_INFO : ADDON_LOG_ERROR, "inputstream.sabr: reload (%s) %s",
               reason == ReloadReason::REQUESTED ? "the server asked"
                                                 : "address expiring or failing",
               reloaded ? "done" : "failed");
     return reloaded;
   };
+}
+
+/*! A resolver for the caller's player script, with the solver shipped in resources/ejs; null without it. */
+std::unique_ptr<NResolver> CInputStream::MakeNResolver(const std::string& playerUrl)
+{
+  SolverScripts scripts;
+  if (!ReadFileText(kodi::addon::GetAddonPath("resources/ejs/lib.min.js"), scripts.lib) ||
+      !ReadFileText(kodi::addon::GetAddonPath("resources/ejs/core.min.js"), scripts.core))
+    return nullptr;
+  const std::string folder = kodi::addon::GetUserPath("players");
+  kodi::vfs::CreateDirectory(folder);
+  return std::make_unique<NResolver>(std::move(scripts), PlayerCache(folder), *m_transport,
+                                     playerUrl, &CInputStream::AnnouncePreparing);
+}
+
+/*! Solves the address's `n` when the caller named a player script; false (reported) when it can't. */
+bool CInputStream::SolveAddressN(PlaybackProperties& playback)
+{
+  if (playback.playerUrl.empty())
+    return true;
+  m_nResolver = MakeNResolver(playback.playerUrl);
+  std::string error = "the solver's scripts are missing";
+  const auto started = std::chrono::steady_clock::now();
+  std::string resolved;
+  if (!m_nResolver || !m_nResolver->Resolve(playback.session.url, resolved, error))
+  {
+    ReportError(Error{ErrorKind::N_UNSOLVED, error});
+    return false;
+  }
+  const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+      std::chrono::steady_clock::now() - started);
+  if (resolved != playback.session.url)
+    kodi::Log(ADDON_LOG_INFO, "%ssolved n in %lld ms", LOG_PREFIX,
+              static_cast<long long>(took.count()));
+  playback.session.url = resolved;
+  return true;
+}
+
+/*! Solves a reloaded address's `n`, when playback solves them; false (logged) when it can't. */
+bool CInputStream::SolveReloadedN(ReloadInfo& info)
+{
+  if (!m_nResolver)
+    return true;
+  std::string resolved;
+  std::string error;
+  if (!m_nResolver->Resolve(info.url, resolved, error))
+  {
+    kodi::Log(ADDON_LOG_ERROR, "%s%s", LOG_PREFIX,
+              Describe(Error{ErrorKind::N_UNSOLVED, error}).c_str());
+    return false;
+  }
+  info.url = resolved;
+  return true;
+}
+
+/*! Tells the viewer why playback takes a while to start: a new player version is being prepared. */
+void CInputStream::AnnouncePreparing()
+{
+  kodi::Log(ADDON_LOG_INFO, "%spreparing a new player version", LOG_PREFIX);
+  kodi::QueueNotification(QUEUE_INFO, "", kodi::addon::GetLocalizedString(PREPARING_MESSAGE));
 }
 
 /*! Whether Kodi can decode both streams; reports the first it can't. */

@@ -10,6 +10,7 @@
 #include "kodi/KodiTransport.h"
 #include "player/Downloader.h"
 #include "sabr/Error.h"
+#include "sabr/NResolver.h"
 #include "sabr/Session.h"
 
 #include <atomic>
@@ -91,11 +92,17 @@ private:
   static void LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond);
   static void LogAudioQualitySwitch(const AudioTrack& format, uint64_t bytesPerSecond);
   player::Reloader MakeReloader(const std::string& reloadUrl);
+  std::unique_ptr<NResolver> MakeNResolver(const std::string& playerUrl);
+  bool SolveAddressN(PlaybackProperties& playback);
+  bool SolveReloadedN(ReloadInfo& info);
+  static void AnnouncePreparing();
   /*! \brief Logs the error in English and shows the viewer its message in their language, once per
    *         playback: Kodi asks for packets again and again after the download has stopped. */
   void ReportError(const Error& error);
 
   std::unique_ptr<KodiTransport> m_transport;
+  /*! Solves the addresses' `n` when the caller named a player script; null otherwise. */
+  std::unique_ptr<NResolver> m_nResolver;
   std::unique_ptr<Session> m_session;
   std::unique_ptr<demux::Demuxer> m_demuxer;
   std::unique_ptr<player::Downloader> m_downloader;
