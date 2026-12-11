@@ -209,6 +209,57 @@ bool DecodeSabrError(const std::vector<uint8_t>& payload, SabrError& error)
                       });
 }
 
+namespace
+{
+/*! Ticks at a timescale in milliseconds; 0 without a timescale. */
+int64_t TicksToMs(int64_t ticks, int64_t timescale)
+{
+  return timescale > 0 ? ticks / timescale * 1000 + ticks % timescale * 1000 / timescale : 0;
+}
+} // namespace
+
+bool DecodeLiveMetadata(const std::vector<uint8_t>& payload, LiveMetadata& live)
+{
+  // 3 head_sequence_number, 4 head_time_ms, 5 wall_time_ms, 8 post_live_dvr,
+  // 12/13 min_seekable_time_ticks/timescale, 14/15 max_seekable_time_ticks/timescale.
+  int64_t minTicks = 0, minScale = 0, maxTicks = 0, maxScale = 0;
+  const bool ok = ForEachField(payload,
+                               [&](const Field& f)
+                               {
+                                 const int64_t value = static_cast<int64_t>(f.value);
+                                 switch (f.number)
+                                 {
+                                   case 3:
+                                     live.headSequenceNumber = value;
+                                     break;
+                                   case 4:
+                                     live.headTimeMs = value;
+                                     break;
+                                   case 5:
+                                     live.wallTimeMs = value;
+                                     break;
+                                   case 8:
+                                     live.postLiveDvr = value != 0;
+                                     break;
+                                   case 12:
+                                     minTicks = value;
+                                     break;
+                                   case 13:
+                                     minScale = value;
+                                     break;
+                                   case 14:
+                                     maxTicks = value;
+                                     break;
+                                   case 15:
+                                     maxScale = value;
+                                     break;
+                                 }
+                               });
+  live.minSeekableMs = TicksToMs(minTicks, minScale);
+  live.maxSeekableMs = TicksToMs(maxTicks, maxScale);
+  return ok;
+}
+
 bool DecodeSabrSeek(const std::vector<uint8_t>& payload, SabrSeek& seek)
 {
   return ForEachField(payload,

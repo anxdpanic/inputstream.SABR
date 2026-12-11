@@ -14,13 +14,14 @@ namespace sabr::ump
 /*!
  * \brief The UMP part types a SABR reply carries that this add-on acts on.
  *
- * Other types turn up too (onesie, live metadata, snackbar messages and more); they are skipped.
+ * Other types turn up too (onesie, snackbar messages and more); they are skipped.
  */
 enum PartType : uint32_t
 {
   PART_MEDIA_HEADER = 20,
   PART_MEDIA = 21,
   PART_MEDIA_END = 22,
+  PART_LIVE_METADATA = 31,
   PART_NEXT_REQUEST_POLICY = 35,
   PART_FORMAT_INITIALIZATION_METADATA = 42,
   PART_SABR_REDIRECT = 43,

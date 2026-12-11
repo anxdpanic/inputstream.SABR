@@ -291,3 +291,35 @@ TEST(SabrMessages, HasNoSegmentTimesWithoutEither)
   EXPECT_EQ(header.SegmentStartMs(), 0);
   EXPECT_EQ(header.SegmentDurationMs(), 0);
 }
+
+TEST(SabrMessages, DecodesLiveMetadata)
+{
+  // As a 24/7 stream sent it: head 3059239 at 15296201333 ms, a 12-hour window in microseconds.
+  Writer writer;
+  writer.String(1, "1");
+  writer.Varint(3, 3059239);
+  writer.Varint(4, 15296201333);
+  writer.Varint(5, 1796985693681);
+  writer.Varint(12, 15253001333333);
+  writer.Varint(13, 1000000);
+  writer.Varint(14, 15296191333333);
+  writer.Varint(15, 1000000);
+  LiveMetadata live;
+  ASSERT_TRUE(DecodeLiveMetadata(writer.Data(), live));
+  EXPECT_EQ(live.headSequenceNumber, 3059239);
+  EXPECT_EQ(live.headTimeMs, 15296201333);
+  EXPECT_EQ(live.wallTimeMs, 1796985693681);
+  EXPECT_EQ(live.minSeekableMs, 15253001333);
+  EXPECT_EQ(live.maxSeekableMs, 15296191333);
+  EXPECT_FALSE(live.postLiveDvr);
+}
+
+TEST(SabrMessages, DecodesTheEndOfABroadcast)
+{
+  Writer writer;
+  writer.Varint(8, 1);
+  LiveMetadata live;
+  ASSERT_TRUE(DecodeLiveMetadata(writer.Data(), live));
+  EXPECT_TRUE(live.postLiveDvr);
+  EXPECT_EQ(live.minSeekableMs, 0);
+}

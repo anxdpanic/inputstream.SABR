@@ -105,6 +105,23 @@ struct SabrError
   int32_t code = 0;
 };
 
+/*!
+ * \brief LIVE_METADATA: where a live stream is. Times are media times in milliseconds, the times its
+ *        segments carry; the seekable window is the DVR window a viewer can move in.
+ */
+struct LiveMetadata
+{
+  int64_t headSequenceNumber = 0;
+  /*! The newest segment's time. */
+  int64_t headTimeMs = 0;
+  /*! The wall clock (Unix milliseconds) when the head was produced. */
+  int64_t wallTimeMs = 0;
+  int64_t minSeekableMs = 0;
+  int64_t maxSeekableMs = 0;
+  /*! The broadcast has ended; what was streamed stays playable for a while. */
+  bool postLiveDvr = false;
+};
+
 /*! \brief SABR_SEEK: the server moved playback to another time. */
 struct SabrSeek
 {
@@ -162,6 +179,7 @@ bool DecodeFormatInitializationMetadata(const std::vector<uint8_t>& payload,
 bool DecodeNextRequestPolicy(const std::vector<uint8_t>& payload, NextRequestPolicy& policy);
 bool DecodeSabrRedirect(const std::vector<uint8_t>& payload, SabrRedirect& redirect);
 bool DecodeSabrError(const std::vector<uint8_t>& payload, SabrError& error);
+bool DecodeLiveMetadata(const std::vector<uint8_t>& payload, LiveMetadata& live);
 bool DecodeSabrSeek(const std::vector<uint8_t>& payload, SabrSeek& seek);
 bool DecodeReloadPlayerResponse(const std::vector<uint8_t>& payload, ReloadPlayerResponse& reload);
 bool DecodeStreamProtectionStatus(const std::vector<uint8_t>& payload,
