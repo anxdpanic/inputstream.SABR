@@ -48,7 +48,17 @@ public:
     segments.push_back({kind, format, false, header.sequenceNumber, data});
   }
 
+  void OnMediaProgress(SegmentKind,
+                       const FormatId&,
+                       const MediaHeader& header,
+                       const Bytes& data) override
+  {
+    progress.push_back({header.sequenceNumber, data.size()});
+  }
+
   std::vector<Segment> segments;
+  /*! Each OnMediaProgress: the segment's number and how much of it had arrived. */
+  std::vector<std::pair<int32_t, size_t>> progress;
 };
 
 /*! The first reply of a two-segment video: metadata, init segments and both formats' first segment. */
@@ -831,4 +841,48 @@ TEST(SabrSession, StopsOnOtherRefusals)
   Session session(Config(), transport);
   RecordingSink sink;
   EXPECT_EQ(session.Fetch(sink), FetchResult::FATAL);
+}
+
+namespace
+{
+/*! A reply with audio segment `sequence` in two MEDIA parts of 2 and 3 bytes. */
+Bytes TwoPartReply(int32_t sequence)
+{
+  Bytes reply;
+  Writer header;
+  header.Varint(1, 0);
+  header.Varint(3, AUDIO_ITAG);
+  header.Varint(9, static_cast<uint64_t>(sequence));
+  header.Varint(12, 5000);
+  AddPart(reply, ump::PART_MEDIA_HEADER, header.Data());
+  AddPart(reply, ump::PART_MEDIA, {0, 'a', 'b'});
+  AddPart(reply, ump::PART_MEDIA, {0, 'c', 'd', 'e'});
+  AddPart(reply, ump::PART_MEDIA_END, {0});
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, GivesASegmentAsItArrives)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply(), TwoPartReply(2)};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  sink.progress.clear();
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(sink.progress, (std::vector<std::pair<int32_t, size_t>>{{2, 2}, {2, 5}}));
+  EXPECT_EQ(sink.segments.back().data, (Bytes{'a', 'b', 'c', 'd', 'e'}));
+}
+
+TEST(SabrSession, GivesNoProgressOfASegmentAlreadyHeld)
+{
+  FakeTransport transport;
+  transport.replies = {FirstReply(), TwoPartReply(1)};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  sink.progress.clear();
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_TRUE(sink.progress.empty());
 }

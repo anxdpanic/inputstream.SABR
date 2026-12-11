@@ -71,7 +71,8 @@ enum class FetchResult
  * server asked for: the playback cookie, SABR contexts, a redirected address, the backoff before the
  * next request, and how far ahead to buffer. A segment a reply was cut off in is kept, offered in the
  * next request (partial_segments), and continued if the server resumes it from where it stopped.
- * Gzip-compressed segments are inflated before delivery; other compression is refused.
+ * Gzip-compressed segments are inflated before delivery; other compression is refused. An uncompressed
+ * media segment is also given to the sink as it arrives (OnMediaProgress), after each part.
  *
  * Fetch(), Seek() and the getters belong to one thread; SetPlayerTime() may be called from another.
  */
@@ -196,7 +197,8 @@ private:
   bool HandlePart(const ump::Part& part, SegmentSink& sink);
 
   bool OnMediaHeader(const std::vector<uint8_t>& payload);
-  bool OnMedia(const std::vector<uint8_t>& payload);
+  bool OnMedia(const std::vector<uint8_t>& payload, SegmentSink& sink);
+  void ReportProgress(const PendingSegment& segment, SegmentSink& sink);
   bool OnMediaEnd(const std::vector<uint8_t>& payload, SegmentSink& sink);
   bool OnFormatInitializationMetadata(const std::vector<uint8_t>& payload);
   bool OnNextRequestPolicy(const std::vector<uint8_t>& payload);

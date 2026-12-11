@@ -59,8 +59,10 @@ public:
   /*! \brief Whether the run reaches the format's last segment. */
   bool Finished() const;
 
-private:
+  /*! \brief Whether a media segment is in the run held. */
   bool Holds(int32_t sequenceNumber) const;
+
+private:
   bool Follows(int32_t sequenceNumber) const;
   void StartRun(const MediaHeader& header);
   void ExtendRun(const MediaHeader& header);

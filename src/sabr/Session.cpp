@@ -283,7 +283,7 @@ bool Session::HandlePart(const ump::Part& part, SegmentSink& sink)
     case ump::PART_MEDIA_HEADER:
       return OnMediaHeader(part.payload);
     case ump::PART_MEDIA:
-      return OnMedia(part.payload);
+      return OnMedia(part.payload, sink);
     case ump::PART_MEDIA_END:
       return OnMediaEnd(part.payload, sink);
     case ump::PART_FORMAT_INITIALIZATION_METADATA:
@@ -320,16 +320,33 @@ bool Session::OnMediaHeader(const std::vector<uint8_t>& payload)
   return true;
 }
 
-bool Session::OnMedia(const std::vector<uint8_t>& payload)
+bool Session::OnMedia(const std::vector<uint8_t>& payload, SegmentSink& sink)
 {
   MediaChunk chunk;
   if (!DecodeMediaChunk(payload, chunk))
     return Fail(ErrorKind::MALFORMED_REPLY, "media part");
   const auto pending = m_pending.find(chunk.headerId);
-  if (pending != m_pending.end())
-    pending->second.data.insert(pending->second.data.end(), payload.begin() + chunk.dataOffset,
-                                payload.end());
+  if (pending == m_pending.end())
+    return true;
+  pending->second.data.insert(pending->second.data.end(), payload.begin() + chunk.dataOffset,
+                              payload.end());
+  ReportProgress(pending->second, sink);
   return true;
+}
+
+/*!
+ * Gives the sink a media segment so far, so its first frames can play before the rest arrives: not an
+ * init segment, a compressed one (only readable whole), or one of a format not playing or already held.
+ */
+void Session::ReportProgress(const PendingSegment& segment, SegmentSink& sink)
+{
+  const MediaHeader& header = segment.header;
+  if (header.isInitSegment || header.compression != UNCOMPRESSED)
+    return;
+  const FormatState* format = FindFormat(header.formatId.itag ? header.formatId.itag : header.itag);
+  if (!format || format->Holds(header.sequenceNumber))
+    return;
+  sink.OnMediaProgress(KindOf(format), format->Id(), header, segment.data);
 }
 
 bool Session::OnMediaEnd(const std::vector<uint8_t>& payload, SegmentSink& sink)
