@@ -13,6 +13,13 @@ void StreamFormats::SwitchTo(const FormatId& format, int64_t playerTimeMs)
 {
   if (format == m_current.Id())
     return;
+  if (m_retiring && format == m_retiring->Id())
+  {
+    // Back to the format being switched away from: it goes on as it was.
+    m_current = *m_retiring;
+    m_retiring.reset();
+    return;
+  }
   m_switchStartMs = Held() ? HeldEndMs() : playerTimeMs;
   if (m_current.Initialized())
     m_retiring = m_current;

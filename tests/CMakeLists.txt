@@ -24,6 +24,7 @@ set(TEST_SOURCES
   sabr/ReloadTest.cpp
   sabr/RequestTest.cpp
   sabr/SessionTest.cpp
+  sabr/StreamFormatsTest.cpp
   ump/PartParserTest.cpp
   util/Base64Test.cpp
   util/GzipTest.cpp

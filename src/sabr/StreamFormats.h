@@ -30,7 +30,10 @@ public:
   FormatState& Current() { return m_current; }
   const FormatState& Current() const { return m_current; }
 
-  /*! \brief Switches to another format from where this stream is held to (or `playerTimeMs`). */
+  /*!
+   * \brief Switches to another format from where this stream is held to (or `playerTimeMs`). Switching
+   *        to the format being switched away from takes it back as it was, ending the switch.
+   */
   void SwitchTo(const FormatId& format, int64_t playerTimeMs);
 
   /*! \brief Plays another format with nothing carried over, for a switch a seek follows. */
