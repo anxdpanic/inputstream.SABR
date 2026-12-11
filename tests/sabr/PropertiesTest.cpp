@@ -265,3 +265,20 @@ TEST(SabrProperties, ReadsTheReloadAddress)
   properties["inputstream.sabr.reload_url"] = "plugin://plugin.video.example/reload";
   ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED, "inputstream.sabr.reload_url");
 }
+
+TEST(SabrProperties, ReadsThePlayerAddress)
+{
+  Properties properties = Complete();
+  properties["inputstream.sabr.player_url"] =
+      "https://www.youtube.com/s/player/b6fad11a/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js";
+  PlaybackProperties out;
+  Error error;
+  ASSERT_TRUE(ReadProperties(URL, properties, out, error)) << Describe(error);
+  EXPECT_EQ(
+      out.playerUrl,
+      "https://www.youtube.com/s/player/b6fad11a/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js");
+  ASSERT_TRUE(ReadProperties(URL, Complete(), out = {}, error));
+  EXPECT_TRUE(out.playerUrl.empty());
+  properties["inputstream.sabr.player_url"] = "/s/player/b6fad11a/base.js";
+  ExpectError(ErrorFor(properties), ErrorKind::PROPERTY_MALFORMED, "inputstream.sabr.player_url");
+}

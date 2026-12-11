@@ -56,6 +56,8 @@ struct PlaybackProperties
   std::vector<AudioTrack> audioTracks;
   /*! The caller's address to GET for a reload; empty when it gave none. */
   std::string reloadUrl;
+  /*! The player script to solve the address's `n` with (see NResolver.h); empty when it gave none. */
+  std::string playerUrl;
 };
 
 /*!
@@ -71,6 +73,7 @@ struct PlaybackProperties
  * | `max_bandwidth` | the most bandwidth the quality choice may use, bits per second (optional) |
  * | `po_token` | a PO token, base64 (optional) |
  * | `reload_url` | an http(s) address to GET for a fresh SABR address and config (optional; see Reload.h) |
+ * | `player_url` | the address of the player script the SABR address was issued with, to solve its `n` (optional; see NResolver.h) |
  * | `user_agent` | the User-Agent to send (optional) |
  *
  * \param url The SABR address (the ListItem's path).
