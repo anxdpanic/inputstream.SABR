@@ -58,7 +58,8 @@ bool Engine::Run(std::string_view source, std::string_view name, std::string& er
   // QuickJS reads the source up to a terminating NUL, which a string_view needn't have.
   const std::string script(source);
   const std::string file(name);
-  JSValue value = JS_Eval(m_context, script.c_str(), script.size(), file.c_str(), JS_EVAL_TYPE_GLOBAL);
+  JSValue value =
+      JS_Eval(m_context, script.c_str(), script.size(), file.c_str(), JS_EVAL_TYPE_GLOBAL);
   const bool ran = !JS_IsException(value);
   if (!ran)
     error = TakeException();

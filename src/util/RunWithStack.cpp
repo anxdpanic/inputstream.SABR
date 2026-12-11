@@ -38,8 +38,8 @@ bool RunWithStack(size_t stackBytes, const std::function<void()>& job)
 {
   void* argument = const_cast<std::function<void()>*>(&job);
 #ifdef _WIN32
-  HANDLE thread = CreateThread(nullptr, stackBytes, &RunJob, argument, STACK_SIZE_PARAM_IS_A_RESERVATION,
-                               nullptr);
+  HANDLE thread = CreateThread(nullptr, stackBytes, &RunJob, argument,
+                               STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
   if (!thread)
     return false;
   WaitForSingleObject(thread, INFINITE);

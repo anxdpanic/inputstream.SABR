@@ -16,7 +16,8 @@ TEST(JsEngine, CallsAFunctionAScriptDefined)
 {
   Engine engine;
   std::string error;
-  ASSERT_TRUE(engine.Run("function shout(text) { return text.toUpperCase() + '!'; }", "test.js", error));
+  ASSERT_TRUE(
+      engine.Run("function shout(text) { return text.toUpperCase() + '!'; }", "test.js", error));
   std::string result;
   ASSERT_TRUE(engine.Call("shout", "hello", result, error)) << error;
   EXPECT_EQ(result, "HELLO!");
@@ -26,7 +27,8 @@ TEST(JsEngine, KeepsStateBetweenCalls)
 {
   Engine engine;
   std::string error;
-  ASSERT_TRUE(engine.Run("var count = 0; function next() { return String(++count); }", "test.js", error));
+  ASSERT_TRUE(
+      engine.Run("var count = 0; function next() { return String(++count); }", "test.js", error));
   std::string result;
   ASSERT_TRUE(engine.Call("next", "", result, error));
   ASSERT_TRUE(engine.Call("next", "", result, error));
@@ -75,15 +77,16 @@ TEST(JsEngine, StopsAScriptThatUsesTooMuchMemory)
   limits.memoryBytes = size_t{8} << 20;
   Engine engine(limits);
   std::string error;
-  EXPECT_FALSE(engine.Run("var keep = []; for (;;) keep.push('x'.repeat(1 << 16) + keep.length);", "test.js",
-                          error));
+  EXPECT_FALSE(engine.Run("var keep = []; for (;;) keep.push('x'.repeat(1 << 16) + keep.length);",
+                          "test.js", error));
 }
 
 TEST(JsEngine, StopsRecursionPastItsStackLimit)
 {
   Engine engine;
   std::string error;
-  EXPECT_FALSE(engine.Run("function deep(n) { return deep(n + 1) + 1; } deep(0);", "test.js", error));
+  EXPECT_FALSE(
+      engine.Run("function deep(n) { return deep(n + 1) + 1; } deep(0);", "test.js", error));
   EXPECT_NE(error.find("stack"), std::string::npos) << error;
 }
 
