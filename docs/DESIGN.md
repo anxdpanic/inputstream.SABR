@@ -106,6 +106,10 @@ same client player responses that play videos give one, and the TV client gives 
   10 s held, since at the edge what is held is bounded by how far behind the newest segment playback is;
   instead, after a switch a live stream waits 30 s before switching up again. On the Vero H.264 and VP9
   climbed from 144p to 720p or 1080p within a minute and held there.
+- **The end:** a live stream counts as finished, so the download stops and Kodi plays out what it has, once
+  both streams are held up to the newest segment and either `LIVE_METADATA` says the broadcast has ended
+  (`post_live_dvr`) or that segment has stayed the newest for 30 updates (about 30 s at the edge: it went
+  offline). Neither has been seen on the Vero yet: it is covered by unit tests.
 - **Server seeks:** the server answers most requests by moving playback to the start of the segment holding
   the player time, and a format switch with a seek to the new format's segment boundary (`SABR_SEEK` from a
   live DVR seek). A seek within what both streams hold only moves the player time, keeping what is held (or
@@ -248,8 +252,9 @@ Kodi frees it with FFmpeg's allocator.
   (`selected_caption_format_ids`), but none of the clients whose SABR addresses play without a PO token
   (visionOS, iOS, Android, TV) lists a caption format in `adaptiveFormats` (checked December 2026); the web
   clients, which might, refuse playback without one.
-- Live: the end of a broadcast (`post_live_dvr`) isn't acted on. Quality is measured only from the replies
-  that come well faster than the stream is made, so it settles more slowly than for a video.
+- Live: quality is measured only from the replies that come well faster than the stream is made, so it
+  settles more slowly than for a video. Premieres take the same path as live streams but haven't been
+  tried (none was playing when looked for), nor has a broadcast's end.
 - Quality adapts among the formats the caller passes, whatever their codecs; the caller decides which the
   device decodes well. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
