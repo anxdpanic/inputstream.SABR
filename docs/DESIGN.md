@@ -72,6 +72,12 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
    are held); YouTube's server then resumes it from that offset (the media header's
    `offset_from_start_of_segment`), and the two parts are joined. A reply starting it over replaces it.
 5. A gzip-compressed segment (media header compression type 1) is inflated once all of it has arrived.
+   An uncompressed media segment is also given to the Demuxer after each `MEDIA` part (`OnMediaProgress`):
+   its `TrackBuffer` reads the frames whose bytes are here (the complete `moof` and the samples within what
+   arrived; or the complete WebM blocks, but the last) and queues those it hadn't, deciding on the first
+   whether the segment is kept. So Kodi gets a segment's first frames as they arrive, not once the whole
+   segment (often 1 to 5 MB) has: on the Vero this took about 0.3 s off a seek, of about 4 s that are
+   mostly Kodi refilling its own buffer.
 6. When the download stops, for a seek or the end of playback, `Session::Abort()` ends the reply being read
    between two reads, so a seek doesn't wait for a long reply.
 
@@ -212,6 +218,5 @@ Kodi frees it with FFmpeg's allocator.
   device decodes well. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
   attestation stop with an error saying so.
-- A segment reaches Kodi only once all of it has arrived, so the first picture after a seek waits for one
-  whole segment (0.4 to 1.4 s on the Vero's connection).
+- A gzip-compressed segment reaches Kodi only once all of it has arrived.
 - Brotli-compressed segments and encrypted formats are refused.
