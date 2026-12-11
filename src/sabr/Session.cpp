@@ -74,6 +74,13 @@ FetchResult Session::Fetch(SegmentSink& sink)
   return result;
 }
 
+void Session::SetPlayerTime(int64_t timeMs)
+{
+  if (m_isLive && timeMs < m_playerTimeMs)
+    return;
+  m_playerTimeMs = timeMs;
+}
+
 void Session::SetClientState(uint64_t bandwidthEstimate,
                              int32_t width,
                              int32_t height,

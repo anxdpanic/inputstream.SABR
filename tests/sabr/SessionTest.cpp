@@ -996,3 +996,20 @@ TEST(SabrSession, StartsOverOnASeekPastWhatIsHeld)
   EXPECT_EQ(session.PlayerTimeMs(), 60000);
   EXPECT_EQ(session.BufferedEndMs(), 0);
 }
+
+TEST(SabrSession, KeepsALivePlayerTimeFromGoingBack)
+{
+  FakeTransport transport;
+  Session live(LiveConfig(), transport);
+  live.Seek(10000);
+  live.SetPlayerTime(8000);
+  EXPECT_EQ(live.PlayerTimeMs(), 10000);
+  live.SetPlayerTime(12000);
+  EXPECT_EQ(live.PlayerTimeMs(), 12000);
+  live.Seek(3000);
+  EXPECT_EQ(live.PlayerTimeMs(), 3000);
+  Session video(Config(), transport);
+  video.SetPlayerTime(8000);
+  video.SetPlayerTime(4000);
+  EXPECT_EQ(video.PlayerTimeMs(), 4000);
+}

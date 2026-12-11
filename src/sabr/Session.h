@@ -105,8 +105,12 @@ public:
    */
   void Abort() { m_aborted = true; }
 
-  /*! \brief Where playback is now, so the server paces what it sends. */
-  void SetPlayerTime(int64_t timeMs) { m_playerTimeMs = timeMs; }
+  /*!
+   * \brief Where playback is now, so the server paces what it sends. In a live stream it doesn't move back:
+   *        Kodi plays seconds behind where the server has placed playback, and the server moves a player
+   *        time behind that forward again (only Seek() moves it back).
+   */
+  void SetPlayerTime(int64_t timeMs);
 
   /*!
    * \brief Where playback is: as last set, or where the server moved it (SABR_SEEK). A live stream starts
