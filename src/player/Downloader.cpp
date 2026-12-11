@@ -373,15 +373,18 @@ void Downloader::AdaptQuality()
 }
 
 /*!
- * Whether a live reply came at the pace its segments were made (at the live edge the server sends a
- * segment as it is encoded): it took at least half the media time it delivered. Its speed is the
- * format's bitrate, not the connection's, and would only ever make the quality go down.
+ * Whether a live reply came at, or near, the pace its segments were made (at the live edge the server
+ * sends a segment as it is encoded, so part of the time goes on waiting for it): it delivered its media
+ * less than four times faster than real time. Its speed is then the format's bitrate or a little more,
+ * not the connection's, and would only ever make the quality go down. Replies catching up (at the start,
+ * after a seek or switch) come many times faster and count.
  */
 bool Downloader::PacedByEncoder(const ReplyStats& reply) const
 {
+  constexpr int64_t MIN_SPEED_UP = 4;
   const int64_t elapsedMs =
       std::chrono::duration_cast<std::chrono::milliseconds>(reply.elapsed).count();
-  return m_session.IsLive() && reply.mediaMs > 0 && elapsedMs * 2 >= reply.mediaMs;
+  return m_session.IsLive() && reply.mediaMs > 0 && elapsedMs * MIN_SPEED_UP > reply.mediaMs;
 }
 
 QualityInputs Downloader::CurrentInputs() const
