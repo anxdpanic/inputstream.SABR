@@ -93,8 +93,9 @@ public:
   void SelectAudioTrack(const AudioTrack& format);
 
   /*!
-   * \brief Plays another track from the next Start() or Seek(), in the format closest to the playing
-   *        one's bitrate without going over (or its lowest).
+   * \brief Plays another track, in the format closest to the playing one's bitrate. A running download
+   *        restarts from the player time with it; Kodi seeks right after a viewer picks another audio
+   *        stream, but not when it restores the one picked last time as playback starts.
    */
   void ChangeAudioTrack(const std::string& trackId);
 
@@ -133,6 +134,8 @@ private:
   void PlayAudioFormat(const AudioTrack& format);
   void ReportClientState();
   void ApplyAudioTrack();
+  bool TrackChangePending() const;
+  void RestartWithAudioTrack();
   uint64_t UsableBytesPerSecond() const;
   bool Pause(std::chrono::milliseconds duration);
   void Finish(const sabr::Error& error);

@@ -421,3 +421,20 @@ TEST(PlayerDownloader, KeepsTheAudioQualityWhenTheTrackChanges)
   ASSERT_GE(rig.transport.bodies.size(), 3u);
   EXPECT_EQ(SelectedAudio(rig.transport.bodies[2], 2), 77u);
 }
+
+TEST(PlayerDownloader, ChangesTrackWithoutASeek)
+{
+  // Kodi restores the language picked last time as playback starts, without seeking.
+  Rig rig;
+  rig.transport.replies = {FirstReply(), SecondReply(), FirstReply(), SecondReply()};
+  rig.downloader.SetAudioFormats(
+      {AudioFormat(AUDIO_ITAG, 1, "en.4", 128000), AudioFormat(AUDIO_ITAG, 77, "de.3", 128000)},
+      nullptr);
+  rig.downloader.SelectAudioTrack(AudioFormat(AUDIO_ITAG, 1, "en.4", 128000));
+  rig.downloader.Start();
+  rig.downloader.ChangeAudioTrack("de.3");
+  Drain(rig.demuxer);
+  rig.downloader.Stop();
+  ASSERT_FALSE(rig.transport.bodies.empty());
+  EXPECT_EQ(SelectedAudio(rig.transport.bodies.back(), 2), 77u);
+}

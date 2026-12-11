@@ -103,6 +103,21 @@ void Downloader::ApplyAudioTrack()
   m_pendingAudioTrack.reset();
 }
 
+bool Downloader::TrackChangePending() const
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_pendingAudioTrack && m_pendingKeepsQuality;
+}
+
+/*! On the download thread: drops what is held and queued and goes on from the player time with the
+ *  new track. */
+void Downloader::RestartWithAudioTrack()
+{
+  m_session.Seek(m_playerTimeMs);
+  m_demuxer.Clear();
+  ApplyAudioTrack();
+}
+
 /*! A track's format closest to the playing audio's bitrate without going over, or its lowest. */
 AudioTrack Downloader::ComparableFormat(const std::string& trackId) const
 {
@@ -177,6 +192,8 @@ void Downloader::Run()
 {
   while (!m_stop)
   {
+    if (TrackChangePending())
+      RestartWithAudioTrack();
     if (m_session.Finished())
       return Finish({});
     if (!NeedsMore())
