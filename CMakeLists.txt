@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CORE_SOURCES
   src/demux/Demuxer.cpp
   src/demux/TrackBuffer.cpp
+  src/js/Engine.cpp
   src/media/CodecProfile.cpp
   src/mp4/Boxes.cpp
   src/mp4/Colour.cpp
@@ -48,6 +49,7 @@ set(CORE_HEADERS
   src/demux/Demuxer.h
   src/demux/Packet.h
   src/demux/TrackBuffer.h
+  src/js/Engine.h
   src/media/CodecProfile.h
   src/media/Track.h
   src/mp4/Boxes.h

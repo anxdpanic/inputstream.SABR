@@ -5,6 +5,7 @@ include(GoogleTest)
 set(TEST_SOURCES
   demux/DemuxerTest.cpp
   demux/TrackBufferTest.cpp
+  js/EngineTest.cpp
   media/CodecProfileTest.cpp
   mp4/BoxesTest.cpp
   mp4/ColourTest.cpp
