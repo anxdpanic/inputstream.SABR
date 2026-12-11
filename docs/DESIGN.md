@@ -99,11 +99,13 @@ same client player responses that play videos give one, and the TV client gives 
 - **Pacing:** at the edge a reply brings nothing new until the next segment is made, so after such a reply
   (and no backoff) the Downloader waits a second.
 - **Quality:** at the edge the server sends a segment as it is encoded (on the Vero, 5 s of media took 5 s),
-  so such a reply measures the format's bitrate, not the connection. A live reply that took at least half
-  the media time it delivered is left out of the bandwidth estimate; faster ones (catching up, after a seek
-  or switch) count. Switching up needs no 10 s held, since at the edge what is held is bounded by how far
-  behind the newest segment playback is. On the Vero H.264 climbed from 144p to 1080p in 20 s (moving
-  between 720p and 1080p after), VP9 to 360p in 30 s.
+  so such a reply measures the format's bitrate, not the connection. A live reply counts towards the
+  bandwidth estimate only if it delivered its media at least four times faster than real time (replies
+  catching up, at the start or after a seek or switch, came 15 to 40 times faster). Live media headers give
+  no segment duration, so each format learns it from consecutive segments' starts. Switching up needs no
+  10 s held, since at the edge what is held is bounded by how far behind the newest segment playback is;
+  instead, after a switch a live stream waits 30 s before switching up again. On the Vero H.264 and VP9
+  climbed from 144p to 720p or 1080p within a minute and held there.
 - **Server seeks:** the server answers most requests by moving playback to the start of the segment holding
   the player time, and a format switch with a seek to the new format's segment boundary (`SABR_SEEK` from a
   live DVR seek). A seek within what both streams hold only moves the player time, keeping what is held (or
@@ -247,8 +249,7 @@ Kodi frees it with FFmpeg's allocator.
   (visionOS, iOS, Android, TV) lists a caption format in `adaptiveFormats` (checked December 2026); the web
   clients, which might, refuse playback without one.
 - Live: the end of a broadcast (`post_live_dvr`) isn't acted on. Quality is measured only from the replies
-  that come faster than the stream is made, so it settles more slowly than for a video, and without the
-  10 s margin it can move back and forth between two formats.
+  that come well faster than the stream is made, so it settles more slowly than for a video.
 - Quality adapts among the formats the caller passes, whatever their codecs; the caller decides which the
   device decodes well. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
