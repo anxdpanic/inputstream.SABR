@@ -14,7 +14,7 @@ server, fetching a fresh player response from the same client; each is logged to
 What it chose is written to /tmp/sabr-play.json.
 
 Usage (on the device):
-  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|av1hdr|vp9|vp9hdr|mixed[,<max height>[,<max kbit/s>]]]])"
+  kodi-send --action="RunScript(<path>/tools/play.py,<video id>[,<client key>[,avc1|av1|av1hdr|vp9|vp9hdr|vp9aac|mixed[,<max height>[,<max kbit/s>]]]])"
 The client key is one of the YouTube add-on's player clients (default android), or tv for its TV client,
 signed in with the add-on's sign-in. A max kbit/s caps the bandwidth the quality may use, and starts
 playback at the tallest format, so the cap makes the add-on switch down.
@@ -77,6 +77,8 @@ CODECS = {
                ('audio/mp4',)),
     'vp9': (lambda codecs, height: codecs == 'vp9', ('audio/webm',)),
     'vp9hdr': (lambda codecs, height: codecs == 'vp9.2', ('audio/webm',)),
+    # VP9 with AAC: live streams carry no Opus.
+    'vp9aac': (lambda codecs, height: codecs == 'vp9', ('audio/mp4',)),
     'mixed': (lambda codecs, height: codecs.startswith('avc1') if height <= 480 else codecs == 'vp9',
               ('audio/mp4', 'audio/webm')),
 }
