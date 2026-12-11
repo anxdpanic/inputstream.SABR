@@ -91,7 +91,7 @@ bool TrackBuffer::AddSamples(int32_t itag,
  * Merges samples into the queue. The first of a segment decide whether it is kept: not when Kodi has
  * moved past where it starts, or a newer format is queued there.
  */
-void TrackBuffer::QueueSamples(const Format& format,
+void TrackBuffer::QueueSamples(Format& format,
                                const std::vector<media::Sample>& samples,
                                const std::vector<uint8_t>& data,
                                Progress& progress)
@@ -103,6 +103,9 @@ void TrackBuffer::QueueSamples(const Format& format,
     progress.dropped = true;
   if (progress.dropped)
     return;
+  if (progress.queued == 0 && format.generation != m_generation &&
+      !IsBeforeNewer(format.generation, fromDtsUs))
+    Renew(format);
   DropOverlappedPackets(format.generation, fromDtsUs, toDtsUs);
   for (const media::Sample& sample : samples)
     Insert(MakePacket(format, sample, data));
@@ -144,6 +147,20 @@ void TrackBuffer::Insert(Packet packet)
   if (position != m_packets.begin() && std::prev(position)->dtsUs == packet.dtsUs)
     return;
   m_packets.insert(position, std::move(packet));
+}
+
+/*! Whether a newer generation's packets are queued at or after a segment's start: it is a late one. */
+bool TrackBuffer::IsBeforeNewer(uint32_t generation, int64_t fromDtsUs) const
+{
+  return std::any_of(m_packets.begin(), m_packets.end(), [&](const Packet& packet)
+                     { return packet.generation > generation && packet.dtsUs >= fromDtsUs; });
+}
+
+/*! Gives a format played again after another a new generation, so Kodi is told the stream changed back. */
+void TrackBuffer::Renew(Format& format)
+{
+  format.generation = ++m_generation;
+  m_tracks[m_generation] = format.track;
 }
 
 /*! Forgets the tracks of generations no packet is queued for, keeping the latest. */

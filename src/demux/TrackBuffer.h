@@ -26,7 +26,9 @@ namespace sabr::demux
  * arriving after the new one's init segment is still read correctly.
  *
  * Every init segment starts a new generation: the segments of its format are queued in it, and the track
- * description Kodi is given changes when the first of their packets comes up.
+ * description Kodi is given changes when the first of their packets comes up. A format played again after
+ * another, without a new init segment (a live stream's, whose segments carry their own), starts a new
+ * generation too.
  *
  * Segments can arrive out of order and overlap, mostly around a format switch, so each is merged into the
  * queue by decode time: a segment starting at or before the last packet handed out is dropped whole (its
@@ -115,7 +117,7 @@ private:
                                     const std::vector<uint8_t>& data,
                                     std::vector<media::Sample>& samples);
   bool AddSamples(int32_t itag, int32_t sequence, const std::vector<uint8_t>& data, bool whole);
-  void QueueSamples(const Format& format,
+  void QueueSamples(Format& format,
                     const std::vector<media::Sample>& samples,
                     const std::vector<uint8_t>& data,
                     Progress& progress);
@@ -128,6 +130,8 @@ private:
   void DropOverlappedPackets(uint32_t generation, int64_t fromDtsUs, int64_t toDtsUs);
   void Insert(Packet packet);
   void ForgetUnusedTracks();
+  bool IsBeforeNewer(uint32_t generation, int64_t fromDtsUs) const;
+  void Renew(Format& format);
 
   StreamId m_stream;
   /*! Each format's latest init segment, by itag. */

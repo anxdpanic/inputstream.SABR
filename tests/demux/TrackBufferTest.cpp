@@ -288,3 +288,23 @@ TEST(DemuxTrackBuffer, ForgetsPartsOnClear)
   ASSERT_TRUE(buffer.AddMediaSegment(OLD, segment, 1));
   EXPECT_EQ(buffer.Pop().data, (Bytes{10}));
 }
+
+TEST(DemuxTrackBuffer, StartsANewGenerationForAFormatPlayedAgain)
+{
+  // A live stream switches to NEW and back to OLD: no init segment comes for OLD the second time.
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 1, 0), 1));
+  ASSERT_TRUE(buffer.SetInitSegment(NEW, InitSegmentFor("vide", 15360)));
+  ASSERT_TRUE(buffer.AddMediaSegment(NEW, MediaSegmentFor(1 * 15360, 15360, 1, 1), 2));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(2 * 90000, 90000, 1, 2), 3));
+  std::vector<uint32_t> generations;
+  std::vector<uint32_t> timescales;
+  while (!buffer.Empty())
+  {
+    timescales.push_back(buffer.Track().timescale);
+    generations.push_back(buffer.Pop().generation);
+  }
+  EXPECT_EQ(generations, (std::vector<uint32_t>{0, 1, 2}));
+  EXPECT_EQ(timescales, (std::vector<uint32_t>{90000, 15360, 90000}));
+}
