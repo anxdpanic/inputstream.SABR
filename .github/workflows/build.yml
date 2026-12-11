@@ -142,6 +142,8 @@ jobs:
         run: |
           version=$(sed -n 's/^ *version="\([^"]*\)".*/\1/p' "install/${ADDON_ID}/addon.xml" | head -1)
           zip="${ADDON_ID}-${version}-${{ matrix.platform }}.zip"
+          # addon.xml names the library's full file name; its symlinked other names would be packed as copies.
+          find "install/${ADDON_ID}" -type l -delete
           python=$(command -v python3 || command -v python)
           "${python}" -c 'import shutil, sys; shutil.make_archive(sys.argv[1][:-4], "zip", "install", sys.argv[2])' \
             "${zip}" "${ADDON_ID}"
