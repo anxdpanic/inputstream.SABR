@@ -36,6 +36,7 @@ set(CORE_SOURCES
   src/ump/PartParser.cpp
   src/util/Base64.cpp
   src/util/Gzip.cpp
+  src/util/NParam.cpp
   src/util/PercentDecode.cpp
   src/util/Query.cpp
   src/util/RunWithStack.cpp
@@ -78,6 +79,7 @@ set(CORE_HEADERS
   src/ump/PartType.h
   src/util/Base64.h
   src/util/Gzip.h
+  src/util/NParam.h
   src/util/PercentDecode.h
   src/util/Query.h
   src/util/RunWithStack.h

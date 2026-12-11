@@ -29,6 +29,7 @@ set(TEST_SOURCES
   ump/PartParserTest.cpp
   util/Base64Test.cpp
   util/GzipTest.cpp
+  util/NParamTest.cpp
   util/PercentDecodeTest.cpp
   util/QueryTest.cpp
   util/RunWithStackTest.cpp
