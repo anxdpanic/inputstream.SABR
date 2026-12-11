@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace sabr::demux
@@ -32,6 +33,10 @@ namespace sabr::demux
  * tail alone would start without a keyframe), a segment of an older generation is dropped where a newer
  * one is already queued, queued packets of older generations that a newer segment covers are dropped, and
  * packets already queued at the same time are skipped. Holds no lock: the Demuxer that owns it does.
+ *
+ * A segment can be given while it arrives (AddPartOfSegment), and its samples whose bytes are all here are
+ * queued at once; whether to keep it is decided on the first of them, and the rest follow as more
+ * arrives, until AddMediaSegment gives the whole of it.
  */
 class TrackBuffer
 {
@@ -54,7 +59,14 @@ public:
    *        segment; false when the format has none or the segment can't be read. A segment Kodi has
    *        already moved past is dropped, which isn't a failure.
    */
-  bool AddMediaSegment(int32_t itag, const std::vector<uint8_t>& data);
+  bool AddMediaSegment(int32_t itag, const std::vector<uint8_t>& data, int32_t sequence = -1);
+
+  /*!
+   * \brief Queues the samples of a media segment still arriving whose bytes are here (`data` is all of
+   *        it so far), that weren't queued before. `sequence` tells the segment's parts apart from
+   *        others'. False when the format has no init segment or what arrived can't be read.
+   */
+  bool AddPartOfSegment(int32_t itag, int32_t sequence, const std::vector<uint8_t>& data);
 
   bool Empty() const { return m_packets.empty(); }
 
@@ -88,9 +100,24 @@ private:
   static bool ParseTrack(Container container,
                          const std::vector<uint8_t>& data,
                          media::TrackInfo& track);
+  /*! \brief What is queued of a segment given in parts so far. */
+  struct Progress
+  {
+    size_t queued = 0;
+    bool dropped = false;
+  };
+
   static bool ParseSamples(const Format& format,
                            const std::vector<uint8_t>& data,
                            std::vector<media::Sample>& samples);
+  static bool ParseAvailableSamples(const Format& format,
+                                    const std::vector<uint8_t>& data,
+                                    std::vector<media::Sample>& samples);
+  bool AddSamples(int32_t itag, int32_t sequence, const std::vector<uint8_t>& data, bool whole);
+  void QueueSamples(const Format& format,
+                    const std::vector<media::Sample>& samples,
+                    const std::vector<uint8_t>& data,
+                    Progress& progress);
   static int64_t ToMicroseconds(const media::TrackInfo& track, int64_t ticks);
   Packet MakePacket(const Format& format,
                     const media::Sample& sample,
@@ -109,6 +136,8 @@ private:
   /*! The tracks of the generations still queued, and the latest. */
   std::map<uint32_t, media::TrackInfo> m_tracks;
   std::deque<Packet> m_packets;
+  /*! Segments given in parts, by itag and sequence number, until given whole. */
+  std::map<std::pair<int32_t, int32_t>, Progress> m_progress;
   /*! The last packet handed out's decode time, while there is one since the start or a seek. */
   bool m_handedOut = false;
   int64_t m_lastHandedOutDtsUs = 0;

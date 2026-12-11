@@ -230,3 +230,46 @@ TEST(DemuxTrackBuffer, DropsAnOldSegmentWhereTheNewFormatIsQueued)
     generations.push_back(buffer.Pop().generation);
   EXPECT_EQ(generations, (std::vector<uint32_t>{0, 1, 1}));
 }
+
+TEST(DemuxTrackBuffer, QueuesASegmentsSamplesAsTheyArrive)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  const Bytes segment = MediaSegmentFor(0, 90000, 3, 10);
+  // The first sample's byte is here; the other two aren't.
+  ASSERT_TRUE(buffer.AddPartOfSegment(OLD, 1, Bytes(segment.begin(), segment.end() - 2)));
+  ASSERT_FALSE(buffer.Empty());
+  EXPECT_EQ(buffer.Pop().data, (Bytes{10}));
+  EXPECT_TRUE(buffer.Empty());
+  ASSERT_TRUE(buffer.AddPartOfSegment(OLD, 1, Bytes(segment.begin(), segment.end() - 1)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, segment, 1));
+  std::vector<int64_t> times;
+  while (!buffer.Empty())
+    times.push_back(buffer.Pop().dtsUs);
+  EXPECT_EQ(times, (std::vector<int64_t>{1000000, 2000000}));
+}
+
+TEST(DemuxTrackBuffer, KeepsDroppingASegmentDroppedOnItsFirstPart)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, MediaSegmentFor(0, 90000, 2, 0), 1));
+  buffer.Pop();
+  buffer.Pop();
+  // A segment starting before the last packet handed out is dropped, its later parts too.
+  const Bytes late = MediaSegmentFor(0, 90000, 3, 20);
+  ASSERT_TRUE(buffer.AddPartOfSegment(OLD, 7, Bytes(late.begin(), late.end() - 2)));
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, late, 7));
+  EXPECT_TRUE(buffer.Empty());
+}
+
+TEST(DemuxTrackBuffer, ForgetsPartsOnClear)
+{
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.SetInitSegment(OLD, InitSegmentFor("vide", 90000)));
+  const Bytes segment = MediaSegmentFor(0, 90000, 2, 10);
+  ASSERT_TRUE(buffer.AddPartOfSegment(OLD, 1, Bytes(segment.begin(), segment.end() - 1)));
+  buffer.Clear();
+  ASSERT_TRUE(buffer.AddMediaSegment(OLD, segment, 1));
+  EXPECT_EQ(buffer.Pop().data, (Bytes{10}));
+}

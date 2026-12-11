@@ -37,6 +37,17 @@ public:
                               const FormatId& format,
                               const MediaHeader& header,
                               const std::vector<uint8_t>& data) = 0;
+
+  /*!
+   * \brief A media segment still arriving, that OnMediaSegment() will give whole: `dataSoFar` is all of
+   *        it that has arrived, so its first frames can be played before the rest arrives.
+   */
+  virtual void OnMediaProgress(SegmentKind /*kind*/,
+                               const FormatId& /*format*/,
+                               const MediaHeader& /*header*/,
+                               const std::vector<uint8_t>& /*dataSoFar*/)
+  {
+  }
 };
 
 } // namespace sabr

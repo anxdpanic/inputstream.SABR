@@ -43,27 +43,67 @@ const media::TrackInfo& TrackBuffer::Track() const
 void TrackBuffer::Clear()
 {
   m_packets.clear();
+  m_progress.clear();
   m_handedOut = false;
   ForgetUnusedTracks();
 }
 
-bool TrackBuffer::AddMediaSegment(int32_t itag, const std::vector<uint8_t>& data)
+bool TrackBuffer::AddMediaSegment(int32_t itag, const std::vector<uint8_t>& data, int32_t sequence)
+{
+  return AddSamples(itag, sequence, data, true);
+}
+
+bool TrackBuffer::AddPartOfSegment(int32_t itag, int32_t sequence, const std::vector<uint8_t>& data)
+{
+  return AddSamples(itag, sequence, data, false);
+}
+
+/*! Queues the samples of a segment, whole or so far, that weren't queued before. */
+bool TrackBuffer::AddSamples(int32_t itag,
+                             int32_t sequence,
+                             const std::vector<uint8_t>& data,
+                             bool whole)
 {
   const auto found = m_formats.find(itag);
   std::vector<media::Sample> samples;
-  if (found == m_formats.end() || !ParseSamples(found->second, data, samples))
+  if (found == m_formats.end())
     return false;
-  if (samples.empty())
-    return true;
-  const Format& format = found->second;
+  const bool parsed = whole ? ParseSamples(found->second, data, samples)
+                            : ParseAvailableSamples(found->second, data, samples);
+  if (!parsed)
+    return false;
+  const auto key = std::make_pair(itag, sequence);
+  Progress& progress = m_progress[key];
+  if (samples.size() > progress.queued)
+  {
+    const std::vector<media::Sample> fresh(samples.begin() + progress.queued, samples.end());
+    QueueSamples(found->second, fresh, data, progress);
+    progress.queued = samples.size();
+  }
+  if (whole)
+    m_progress.erase(key);
+  return true;
+}
+
+/*!
+ * Merges samples into the queue. The first of a segment decide whether it is kept: not when Kodi has
+ * moved past where it starts, or a newer format is queued there.
+ */
+void TrackBuffer::QueueSamples(const Format& format,
+                               const std::vector<media::Sample>& samples,
+                               const std::vector<uint8_t>& data,
+                               Progress& progress)
+{
   const int64_t fromDtsUs = ToMicroseconds(format.track, samples.front().dts);
   const int64_t toDtsUs = ToMicroseconds(format.track, samples.back().dts);
-  if (IsBehindPlayback(fromDtsUs) || IsOverlappedByNewer(format.generation, fromDtsUs, toDtsUs))
-    return true;
+  if (progress.queued == 0 &&
+      (IsBehindPlayback(fromDtsUs) || IsOverlappedByNewer(format.generation, fromDtsUs, toDtsUs)))
+    progress.dropped = true;
+  if (progress.dropped)
+    return;
   DropOverlappedPackets(format.generation, fromDtsUs, toDtsUs);
   for (const media::Sample& sample : samples)
     Insert(MakePacket(format, sample, data));
-  return true;
 }
 
 /*! Whether a segment starts at or before the last packet handed out, so Kodi has moved past it. */
@@ -145,6 +185,15 @@ bool TrackBuffer::ParseSamples(const Format& format,
   if (format.container == Container::WEBM)
     return webm::ParseClusters(data.data(), data.size(), format.track, samples);
   return mp4::ParseFragments(data.data(), data.size(), format.track, samples);
+}
+
+bool TrackBuffer::ParseAvailableSamples(const Format& format,
+                                        const std::vector<uint8_t>& data,
+                                        std::vector<media::Sample>& samples)
+{
+  if (format.container == Container::WEBM)
+    return webm::ParseAvailableClusters(data.data(), data.size(), format.track, samples);
+  return mp4::ParseAvailableFragments(data.data(), data.size(), format.track, samples);
 }
 
 int64_t TrackBuffer::ToMicroseconds(const media::TrackInfo& track, int64_t ticks)

@@ -45,6 +45,10 @@ public:
                       const FormatId& format,
                       const MediaHeader& header,
                       const std::vector<uint8_t>& data) override;
+  void OnMediaProgress(SegmentKind kind,
+                       const FormatId& format,
+                       const MediaHeader& header,
+                       const std::vector<uint8_t>& dataSoFar) override;
 
   /*! \brief Whether both streams' track descriptions have arrived. */
   bool HasTracks() const;

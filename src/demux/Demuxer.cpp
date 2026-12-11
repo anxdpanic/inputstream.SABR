@@ -25,10 +25,21 @@ void Demuxer::OnMediaSegment(SegmentKind kind,
                              const std::vector<uint8_t>& data)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
-  if (!BufferFor(kind).AddMediaSegment(format.itag, data))
+  if (!BufferFor(kind).AddMediaSegment(format.itag, data, header.sequenceNumber))
     Fail("segment " + std::to_string(header.sequenceNumber) + " of itag " +
          std::to_string(format.itag));
   m_arrived.notify_all();
+}
+
+void Demuxer::OnMediaProgress(SegmentKind kind,
+                              const FormatId& format,
+                              const MediaHeader& header,
+                              const std::vector<uint8_t>& dataSoFar)
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  // What can't be read yet is left for the whole segment, which reports it.
+  if (BufferFor(kind).AddPartOfSegment(format.itag, header.sequenceNumber, dataSoFar))
+    m_arrived.notify_all();
 }
 
 bool Demuxer::HasTracks() const
