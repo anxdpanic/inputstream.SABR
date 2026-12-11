@@ -37,7 +37,10 @@ bool TrackBuffer::SetInitSegment(int32_t itag, const std::vector<uint8_t>& data)
 
 const media::TrackInfo& TrackBuffer::Track() const
 {
-  return m_tracks.at(m_packets.empty() ? m_generation : m_packets.front().generation);
+  // A late segment of an older format can be queued first after its generation's track was forgotten;
+  // the latest track stands in rather than failing.
+  const auto found = m_tracks.find(m_packets.empty() ? m_generation : m_packets.front().generation);
+  return found != m_tracks.end() ? found->second : m_tracks.rbegin()->second;
 }
 
 void TrackBuffer::Clear()
