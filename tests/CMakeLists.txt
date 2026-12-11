@@ -30,6 +30,7 @@ set(TEST_SOURCES
   util/GzipTest.cpp
   util/PercentDecodeTest.cpp
   util/QueryTest.cpp
+  util/RunWithStackTest.cpp
   webm/ClusterTest.cpp
   webm/ColourTest.cpp
   webm/EbmlTest.cpp
