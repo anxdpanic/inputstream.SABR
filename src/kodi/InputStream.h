@@ -84,7 +84,8 @@ private:
   static void LogQualitySwitch(const VideoCandidate& format, uint64_t bytesPerSecond);
   static void LogAudioQualitySwitch(const AudioTrack& format, uint64_t bytesPerSecond);
   player::Reloader MakeReloader(const std::string& reloadUrl);
-  /*! \brief Logs the error in English and shows the viewer its message in their language. */
+  /*! \brief Logs the error in English and shows the viewer its message in their language, once per
+   *         playback: Kodi asks for packets again and again after the download has stopped. */
   void ReportError(const Error& error);
 
   std::unique_ptr<KodiTransport> m_transport;
@@ -100,6 +101,7 @@ private:
   std::vector<AudioTrack> m_audioTracks;
   /*! The stream id the playing audio's packets carry. */
   std::atomic<int> m_audioStreamId{demux::STREAM_AUDIO};
+  bool m_errorReported = false;
 };
 
 } // namespace sabr

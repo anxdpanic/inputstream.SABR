@@ -46,6 +46,7 @@ void CInputStream::GetCapabilities(kodi::addon::InputstreamCapabilities& capabil
 
 bool CInputStream::Open(const kodi::addon::InputstreamProperty& props)
 {
+  m_errorReported = false;
   if (!StartDownload(props))
     return false;
   if (!m_downloader->WaitForTracks(TRACK_TIMEOUT))
@@ -289,6 +290,9 @@ DEMUX_PACKET* CInputStream::ToDemuxPacket(const demux::Packet& packet)
 
 void CInputStream::ReportError(const Error& error)
 {
+  if (m_errorReported)
+    return;
+  m_errorReported = true;
   kodi::Log(ADDON_LOG_ERROR, "%s%s", LOG_PREFIX, Describe(error).c_str());
   kodi::QueueNotification(QUEUE_ERROR, kodi::addon::GetAddonInfo("name"), LocalizedMessage(error));
 }
