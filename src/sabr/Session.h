@@ -48,11 +48,13 @@ struct SessionConfig
   std::vector<uint8_t> poToken;
 };
 
-/*! \brief One reply's size and the time from sending its request to its last byte. */
+/*! \brief One reply's size, the time from sending its request to its last byte, and what it delivered. */
 struct ReplyStats
 {
   uint64_t bytes = 0;
   std::chrono::microseconds elapsed{0};
+  /*! How many new media segments it delivered. */
+  int mediaSegments = 0;
 };
 
 /*! \brief How one request went. */

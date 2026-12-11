@@ -31,6 +31,8 @@ struct DownloaderTiming
   std::chrono::milliseconds retryPause{1000};
   /*! The pause between checks while enough is held. */
   std::chrono::milliseconds idlePause{250};
+  /*! The pause after a live stream's reply brought nothing new: it is at the live edge. */
+  std::chrono::milliseconds liveEdgePause{1000};
 };
 
 /*! \brief Told about each quality switch: the format switched to and the bandwidth estimate. */
@@ -60,6 +62,9 @@ using Reloader =
  *
  * When the server refuses a selected format (FORMAT_REFUSED), it drops that format from those it
  * adapts among and goes on with the one nearest its bitrate; with none left, playback ends.
+ *
+ * At a live stream's edge, where replies bring nothing new until the next segment is made, it waits a
+ * while between requests, unless the server says how long.
  *
  * Given a Reloader, it reloads when the server asks to, a minute before the address expires, and when
  * requests keep failing; playback goes on from where it is. Without one, a server's reload request ends
@@ -126,6 +131,7 @@ public:
 private:
   void Run();
   bool NeedsMore() const;
+  std::chrono::milliseconds PauseAfterReply() const;
   bool HandleResult(FetchResult result);
   bool AddressExpiring() const;
   bool DropRefusedFormat();

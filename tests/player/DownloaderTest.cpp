@@ -522,3 +522,23 @@ TEST(PlayerDownloader, StopsWhenNoOtherFormatIsLeft)
   EXPECT_EQ(rig.downloader.Error().kind, ErrorKind::SERVER_REFUSED);
   EXPECT_EQ(rig.downloader.Error().detail, "sabr.no_video_selected (0)");
 }
+
+TEST(PlayerDownloader, WaitsAtALiveEdge)
+{
+  // Replies with nothing new, as at a live edge: a 300 ms pause after each leaves time for two or so.
+  FakeTransport transport;
+  SessionConfig config = Config();
+  config.url = "https://example.googlevideo.com/videoplayback?id=1&source=yt_live_broadcast";
+  Session session(config, transport);
+  Demuxer demuxer;
+  Downloader downloader(session, demuxer, DownloaderTiming{1ms, 1ms, 300ms});
+  Bytes nothingNew;
+  AddPolicy(nothingNew, 0, {});
+  for (int i = 0; i < 50; ++i)
+    transport.replies.push_back(nothingNew);
+  downloader.Start();
+  std::this_thread::sleep_for(450ms);
+  downloader.Stop();
+  EXPECT_GE(transport.urls.size(), 1u);
+  EXPECT_LE(transport.urls.size(), 3u);
+}

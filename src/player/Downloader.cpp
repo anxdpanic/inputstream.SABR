@@ -234,8 +234,16 @@ void Downloader::Run()
     m_durationMs = m_session.DurationMs();
     if (m_demuxer.Failed())
       return Finish(m_demuxer.Error());
-    Pause(std::chrono::milliseconds(m_session.BackoffMs()));
+    Pause(PauseAfterReply());
   }
+}
+
+/*! The server's backoff; at a live edge, with none, a pause before asking again. */
+std::chrono::milliseconds Downloader::PauseAfterReply() const
+{
+  const std::chrono::milliseconds backoff(m_session.BackoffMs());
+  const bool atLiveEdge = m_session.IsLive() && m_session.LastReply().mediaSegments == 0;
+  return atLiveEdge && backoff.count() == 0 ? m_timing.liveEdgePause : backoff;
 }
 
 bool Downloader::NeedsMore() const

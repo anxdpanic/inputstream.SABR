@@ -411,6 +411,7 @@ void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
   if (!format->AddSegment(header))
     return;
   StreamFor(format).EndSwitch();
+  ++m_lastReply.mediaSegments;
   sink.OnMediaSegment(KindOf(format), format->Id(), header, segment.data);
 }
 
