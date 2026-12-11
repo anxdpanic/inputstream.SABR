@@ -93,7 +93,8 @@ if(WIN32)
   set(ZLIB_USE_STATIC_LIBS ON)
 endif()
 find_package(ZLIB REQUIRED)
-target_link_libraries(sabr_core PUBLIC Threads::Threads ZLIB::ZLIB)
+include(cmake/QuickJS.cmake)
+target_link_libraries(sabr_core PUBLIC Threads::Threads ZLIB::ZLIB quickjs)
 
 if(BUILD_ADDON)
   # Kodi's AddonHelpers (through find_package(Kodi)) builds and packages the add-on. Kodi_DIR is the folder
