@@ -151,7 +151,6 @@ private:
   DownloaderTiming m_timing;
   std::thread m_thread;
   std::atomic<bool> m_stop{false};
-  std::atomic<int64_t> m_playerTimeMs{0};
   std::atomic<int64_t> m_durationMs{0};
   int m_retries = 0;
   Reloader m_reloader;

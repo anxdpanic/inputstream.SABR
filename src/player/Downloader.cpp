@@ -86,7 +86,6 @@ void Downloader::Seek(int64_t timeMs)
   Stop();
   m_session.Seek(timeMs);
   m_demuxer.Clear();
-  m_playerTimeMs = timeMs;
   Start();
 }
 
@@ -144,7 +143,7 @@ bool Downloader::TrackChangePending() const
  *  new track. */
 void Downloader::RestartWithAudioTrack()
 {
-  m_session.Seek(m_playerTimeMs);
+  m_session.Seek(m_session.PlayerTimeMs());
   m_demuxer.Clear();
   ApplyAudioTrack();
 }
@@ -185,7 +184,6 @@ void Downloader::SetDisplaySize(uint32_t width, uint32_t height)
 
 void Downloader::SetPlayerTime(int64_t timeMs)
 {
-  m_playerTimeMs = timeMs;
   m_session.SetPlayerTime(timeMs);
 }
 
@@ -242,7 +240,8 @@ void Downloader::Run()
 
 bool Downloader::NeedsMore() const
 {
-  return m_session.BufferedEndMs() < m_playerTimeMs + m_session.TargetReadaheadMs();
+  // The Session's player time, which also moves when the server moves playback (to a live edge).
+  return m_session.BufferedEndMs() < m_session.PlayerTimeMs() + m_session.TargetReadaheadMs();
 }
 
 /*! Whether to keep going after a request; on giving up it has finished the download. */
@@ -358,7 +357,7 @@ QualityInputs Downloader::CurrentInputs() const
   QualityInputs inputs;
   inputs.bytesPerSecond = UsableBytesPerSecond();
   inputs.maxHeight = m_displayHeight;
-  inputs.bufferedAheadMs = m_session.BufferedEndMs() - m_playerTimeMs;
+  inputs.bufferedAheadMs = m_session.BufferedEndMs() - m_session.PlayerTimeMs();
   return inputs;
 }
 
