@@ -81,6 +81,11 @@ audio): they are listed in `adaptiveFormats`, but YouTube refuses a SABR request
 gets past a refused format by dropping it and going on with the one nearest its bitrate, but each costs a
 request, and a stream with no other format left stops.
 
+Live streams and premieres play too: pass the live player response's `serverAbrStreamingUrl` and formats the
+same way. Playback starts at the live edge, and Kodi's timeshift bar covers the stream's DVR window. Live
+streams carry AAC audio only, and each live reply is small, so pick the starting `video_format` at the
+quality wanted.
+
 The formats can be fragmented MP4 (`video/mp4` with `avc1` or `av01`, `audio/mp4` with `mp4a` or `ec-3`) or
 WebM (`video/webm` with `vp9`, `audio/webm` with `opus`), each stream in either. The stream address is tied
 to the IP address that asked for the player response, so the request has to come from the same device.

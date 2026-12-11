@@ -81,6 +81,33 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 6. When the download stops, for a seek or the end of playback, `Session::Abort()` ends the reply being read
    between two reads, so a seek doesn't wait for a long reply.
 
+## Live streams
+
+A live stream's (or premiere's) SABR address has `source=yt_live_broadcast` (or `yt_premiere_broadcast`); the
+same client player responses that play videos give one, and the TV client gives nothing else for live.
+
+- **Start:** the first request asks for the live edge with a player time later than any segment
+  (`LIVE_EDGE_MS`, as YouTube's web player sends); the server answers with `SABR_SEEK` to the head.
+- **Segments:** no init segments come. Each media segment carries its own: an MP4 one starts with `ftyp` and
+  `moov`; a WebM one is a whole file, the Cluster inside a Segment of unknown size. The `TrackBuffer` takes a
+  format's track from its first segment, once, and a format played again after another starts a new
+  generation, since no init segment comes to start one.
+- **Times** are the stream's media times, about 15 billion ms into a 24/7 stream. `LIVE_METADATA` gives the
+  head and the seekable (DVR) window; Kodi gets the window through `GetTimes` (`ITIME`): its start shown as
+  0, the newest playable segment as the end, so the timeshift bar works and a seek lands in media time. The
+  stream is real-time, so Kodi keeps near the edge.
+- **Pacing:** at the edge a reply brings nothing new until the next segment is made, so after such a reply
+  (and no backoff) the Downloader waits a second.
+- **Server seeks:** the server answers most requests by moving playback to the start of the segment holding
+  the player time, and a format switch with a seek to the new format's segment boundary (`SABR_SEEK` from a
+  live DVR seek). A seek within what both streams hold only moves the player time, keeping what is held (or
+  the server sends it again, and seeks again); one outside it starts over. Kodi plays seconds behind where
+  the server places playback, so in a live stream the position Kodi reports never moves the player time
+  back; seeks do.
+
+Checked on the Vero with a 24/7 stream (12-hour window) in H.264 and VP9, with AAC: playback starts at the
+edge, runs at real time through quality and format switches, and a seek 5 minutes back plays on from there.
+
 ## Reloads
 
 A SABR address stops working a few hours after its player response (its `expire` parameter), and the server
@@ -213,7 +240,9 @@ Kodi frees it with FFmpeg's allocator.
   (`selected_caption_format_ids`), but none of the clients whose SABR addresses play without a PO token
   (visionOS, iOS, Android, TV) lists a caption format in `adaptiveFormats` (checked December 2026); the web
   clients, which might, refuse playback without one.
-- VOD only: live streams' SABR (live metadata, sequence-based requests) isn't handled.
+- Live: the end of a broadcast (`post_live_dvr`) isn't acted on; at the edge each reply carries one small
+  segment, below the 64 KB the bandwidth estimate needs, so quality rarely climbs (start a live stream at
+  the quality wanted).
 - Quality adapts among the formats the caller passes, whatever their codecs; the caller decides which the
   device decodes well. A switch down still plays out what is already queued.
 - No PO token generation: one is sent when the caller has it. Clients whose SABR addresses require
