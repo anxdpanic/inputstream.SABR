@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.11)
 project(inputstream.sabr CXX)
 
 option(BUILD_ADDON "Build the Kodi add-on (needs Kodi's development files)" ON)

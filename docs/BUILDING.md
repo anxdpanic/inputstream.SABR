@@ -8,8 +8,14 @@ add-on development kit. It targets Kodi 21 (Omega), InputStream API 3.3.0.
 A Kodi install that ships its development files has everything the build needs:
 
 - `/usr/include/kodi` (the add-on headers) and `/usr/lib/kodi/cmake/KodiConfig.cmake` (Kodi's CMake helpers),
-- a C++17 compiler, CMake 3.10 or later, and Ninja or Make,
+- a C++17 compiler, a C11 compiler, CMake 3.11 or later, and Ninja or Make,
 - googletest (`libgtest-dev`) for the unit tests, and zlib (`zlib1g-dev`).
+
+Configuring downloads QuickJS-ng's release amalgamation (`cmake/QuickJS.cmake`: the version, address and
+SHA-256), the JavaScript engine that solves `n`, and builds it in on every platform. For an offline build,
+unpack `quickjs-amalgam.zip` somewhere and pass `-DQUICKJS_SOURCE_DIR=<that folder>`. The `n` solver's
+scripts (yt-dlp-ejs) are in `inputstream.sabr/resources/ejs`; `python tools/update-ejs.py <version>` replaces
+them from PyPI.
 
 On OSMC's Vero V these are all installed. `tools/vero-build.sh` drives the whole build from your PC over ssh:
 
