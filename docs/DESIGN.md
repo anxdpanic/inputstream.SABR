@@ -170,7 +170,7 @@ Each video stream's init segment also says how its sample values map to colours,
 decoder and the display (on Amlogic devices, on to the video driver that signals HDR over HDMI):
 
 - **The code points:** matrix, primaries and transfer, as ISO/IEC 23001-8 numbers (BT.2020 with PQ is 9, 9 and
-  16), and the range. WebM keeps them in the track's Colour element; MP4 in the sample entry's `colr` box (nclx).
+  16; with HLG, 9, 9 and 18), and the range. WebM keeps them in the track's Colour element; MP4 in the sample entry's `colr` box (nclx).
   Kodi's colour enums use the same numbers, so they pass straight through.
 - **The mastering display** (SMPTE ST 2086): WebM's MasteringMetadata (floats) or MP4's `mdcv` (fixed point, its
   primaries in green, blue, red order).
@@ -201,8 +201,12 @@ Kodi frees it with FFmpeg's allocator.
 ## Limits of this version
 
 - Codecs: H.264, AV1 and VP9 video; AAC, E-AC-3 and Opus audio. WebM blocks with lacing are refused (YouTube
-  doesn't lace). HDR10 is described to Kodi; HLG would pass through the same way but is untested. HDR10+
+  doesn't lace). HDR10 and HLG are described to Kodi (HLG checked on the Vero in VP9 and AV1). HDR10+
   plays as HDR10, its dynamic metadata left out (see Dynamic metadata); YouTube serves no Dolby Vision.
+- Captions come only as subtitle files from the caller. SABR has a field for caption formats
+  (`selected_caption_format_ids`), but none of the clients whose SABR addresses play without a PO token
+  (visionOS, iOS, Android, TV) lists a caption format in `adaptiveFormats` (checked December 2026); the web
+  clients, which might, refuse playback without one.
 - VOD only: live streams' SABR (live metadata, sequence-based requests) isn't handled.
 - Quality adapts among the formats the caller passes, whatever their codecs; the caller decides which the
   device decodes well. A switch down still plays out what is already queued.
