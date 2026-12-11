@@ -55,6 +55,8 @@ struct ReplyStats
   std::chrono::microseconds elapsed{0};
   /*! How many new media segments it delivered. */
   int mediaSegments = 0;
+  /*! How much media time they cover: the longer of the audio and the video delivered. */
+  int64_t mediaMs = 0;
 };
 
 /*! \brief How one request went. */
@@ -240,6 +242,7 @@ private:
   bool OnSabrContextSendingPolicy(const std::vector<uint8_t>& payload);
 
   void Deliver(const PendingSegment& segment, SegmentSink& sink);
+  void CountDelivered(const MediaHeader& header, SegmentKind kind);
   static bool Uncompress(PendingSegment& segment);
   FormatState* FindFormat(int32_t itag);
   SegmentKind KindOf(const FormatState* format) const;
@@ -259,6 +262,9 @@ private:
   SegmentKind m_refusedStream = SegmentKind::VIDEO;
   std::string m_reloadToken;
   ReplyStats m_lastReply;
+  /*! The media time the last reply delivered, of each stream. */
+  int64_t m_audioDeliveredMs = 0;
+  int64_t m_videoDeliveredMs = 0;
   uint64_t m_bandwidthEstimate = 0;
   int32_t m_viewportWidth = 0;
   int32_t m_viewportHeight = 0;

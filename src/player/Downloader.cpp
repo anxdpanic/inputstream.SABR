@@ -364,11 +364,24 @@ bool Downloader::Reload(ReloadReason reason, const sabr::Error& onFailure)
 void Downloader::AdaptQuality()
 {
   const ReplyStats& reply = m_session.LastReply();
-  m_estimator.AddSample(reply.bytes, reply.elapsed);
+  if (!PacedByEncoder(reply))
+    m_estimator.AddSample(reply.bytes, reply.elapsed);
   const QualityInputs inputs = CurrentInputs();
   ChooseVideoQuality(inputs);
   ChooseAudioQuality(inputs);
   ReportClientState();
+}
+
+/*!
+ * Whether a live reply came at the pace its segments were made (at the live edge the server sends a
+ * segment as it is encoded): it took at least half the media time it delivered. Its speed is the
+ * format's bitrate, not the connection's, and would only ever make the quality go down.
+ */
+bool Downloader::PacedByEncoder(const ReplyStats& reply) const
+{
+  const int64_t elapsedMs =
+      std::chrono::duration_cast<std::chrono::milliseconds>(reply.elapsed).count();
+  return m_session.IsLive() && reply.mediaMs > 0 && elapsedMs * 2 >= reply.mediaMs;
 }
 
 QualityInputs Downloader::CurrentInputs() const

@@ -1013,3 +1013,15 @@ TEST(SabrSession, KeepsALivePlayerTimeFromGoingBack)
   video.SetPlayerTime(4000);
   EXPECT_EQ(video.PlayerTimeMs(), 4000);
 }
+
+TEST(SabrSession, CountsTheMediaTimeAReplyDelivered)
+{
+  // FirstReply: audio and video init segments, then media segment 1 of each, 5 s long.
+  FakeTransport transport;
+  transport.replies = {FirstReply()};
+  Session session(Config(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(session.LastReply().mediaSegments, 2);
+  EXPECT_EQ(session.LastReply().mediaMs, 5000);
+}

@@ -64,7 +64,8 @@ using Reloader =
  * adapts among and goes on with the one nearest its bitrate; with none left, playback ends.
  *
  * At a live stream's edge, where replies bring nothing new until the next segment is made, it waits a
- * while between requests, unless the server says how long.
+ * while between requests, unless the server says how long. A reply there comes as fast as the segment is
+ * made, not as fast as the connection allows, so it doesn't count towards the bandwidth estimate.
  *
  * Given a Reloader, it reloads when the server asks to, a minute before the address expires, and when
  * requests keep failing; playback goes on from where it is. Without one, a server's reload request ends
@@ -142,6 +143,7 @@ private:
   bool DropRefusedAudio();
   bool Reload(ReloadReason reason, const sabr::Error& onFailure);
   void AdaptQuality();
+  bool PacedByEncoder(const ReplyStats& reply) const;
   QualityInputs CurrentInputs() const;
   void ChooseVideoQuality(const QualityInputs& inputs);
   void ChooseAudioQuality(const QualityInputs& inputs);

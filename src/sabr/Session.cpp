@@ -60,6 +60,8 @@ FetchResult Session::Fetch(SegmentSink& sink)
   m_formatRefused = false;
   m_pending.clear();
   m_lastReply = ReplyStats();
+  m_audioDeliveredMs = 0;
+  m_videoDeliveredMs = 0;
   const auto start = std::chrono::steady_clock::now();
   const std::vector<uint8_t> body = EncodeAbrRequest(BuildRequest());
   std::unique_ptr<net::ResponseStream> reply = m_transport.Post(RequestUrl(), body);
@@ -400,6 +402,15 @@ bool Session::Uncompress(PendingSegment& segment)
   return true;
 }
 
+/*! Adds a delivered media segment to the last reply's count and the media time it covers. */
+void Session::CountDelivered(const MediaHeader& header, SegmentKind kind)
+{
+  ++m_lastReply.mediaSegments;
+  int64_t& delivered = kind == SegmentKind::AUDIO ? m_audioDeliveredMs : m_videoDeliveredMs;
+  delivered += header.SegmentDurationMs();
+  m_lastReply.mediaMs = std::max(m_audioDeliveredMs, m_videoDeliveredMs);
+}
+
 void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
 {
   const MediaHeader& header = segment.header;
@@ -418,7 +429,7 @@ void Session::Deliver(const PendingSegment& segment, SegmentSink& sink)
   if (!format->AddSegment(header))
     return;
   StreamFor(format).EndSwitch();
-  ++m_lastReply.mediaSegments;
+  CountDelivered(header, KindOf(format));
   sink.OnMediaSegment(KindOf(format), format->Id(), header, segment.data);
 }
 
