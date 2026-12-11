@@ -458,3 +458,67 @@ TEST(PlayerDownloader, ChangesTrackToTheNearestBitrate)
   rig.downloader.Stop();
   EXPECT_EQ(SelectedAudio(rig.transport.bodies.back(), 2), 77u);
 }
+
+namespace
+{
+Bytes Refusal(const std::string& type)
+{
+  Bytes reply;
+  Writer error;
+  error.String(1, type);
+  AddPart(reply, ump::PART_SABR_ERROR, error.Data());
+  return reply;
+}
+
+uint64_t SelectedVideo(const Bytes& body)
+{
+  const Bytes video = Fields(body).find(17)->second.Bytes();
+  return Fields(video).find(1)->second.value;
+}
+} // namespace
+
+TEST(PlayerDownloader, GoesOnWithoutARefusedVideoFormat)
+{
+  // Playback starts with itag 598, which the server refuses; 137 plays instead.
+  FakeTransport transport;
+  SessionConfig config = Config();
+  config.videoFormat = {598, 9, ""};
+  Session session(config, transport);
+  Demuxer demuxer;
+  Downloader downloader(session, demuxer, FAST);
+  std::vector<int32_t> switches;
+  downloader.SetVideoCandidates(
+      {{{598, 9, ""}, 80000, 256, 144}, {Config().videoFormat, 5000000, 1920, 1080}},
+      [&switches](const VideoCandidate& format, uint64_t)
+      { switches.push_back(format.format.itag); });
+  transport.replies = {Refusal("sabr.no_video_selected"), FirstReply(), SecondReply()};
+  downloader.Start();
+  EXPECT_EQ(Drain(demuxer), 4);
+  EXPECT_FALSE(downloader.Failed());
+  EXPECT_EQ(switches, (std::vector<int32_t>{VIDEO_ITAG}));
+  EXPECT_EQ(SelectedVideo(transport.bodies[1]), static_cast<uint64_t>(VIDEO_ITAG));
+}
+
+TEST(PlayerDownloader, GoesOnWithoutARefusedAudioFormat)
+{
+  Rig rig;
+  const std::vector<AudioTrack> formats{AudioFormat(599, 5, "en.4", 33000),
+                                        AudioFormat(AUDIO_ITAG, 1, "en.4", 128000)};
+  rig.downloader.SetAudioFormats(formats, nullptr);
+  rig.downloader.SelectAudioTrack(formats[0]);
+  rig.transport.replies = {Refusal("sabr.no_audio_selected"), FirstReply(), SecondReply()};
+  rig.downloader.Start();
+  EXPECT_EQ(Drain(rig.demuxer), 4);
+  EXPECT_FALSE(rig.downloader.Failed());
+  EXPECT_EQ(SelectedAudio(rig.transport.bodies[1], 1), static_cast<uint64_t>(AUDIO_ITAG));
+}
+
+TEST(PlayerDownloader, StopsWhenNoOtherFormatIsLeft)
+{
+  Rig rig;
+  rig.transport.replies = {Refusal("sabr.no_video_selected")};
+  rig.downloader.Start();
+  EXPECT_EQ(Drain(rig.demuxer), 0);
+  EXPECT_EQ(rig.downloader.Error().kind, ErrorKind::SERVER_REFUSED);
+  EXPECT_EQ(rig.downloader.Error().detail, "sabr.no_video_selected (0)");
+}

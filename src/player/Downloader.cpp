@@ -19,6 +19,36 @@ constexpr int MAX_RELOADS = 2;
 // How long before the address expires to reload, in seconds.
 constexpr int64_t EXPIRY_MARGIN = 60;
 constexpr std::chrono::milliseconds TRACK_POLL{50};
+
+/*! The index of the format with the bitrate nearest `bitrate` (the lower of two as near). */
+template<typename Format>
+size_t NearestBitrate(const std::vector<Format>& formats, uint32_t bitrate)
+{
+  const auto distance = [bitrate](const Format& format)
+  { return std::llabs(static_cast<int64_t>(format.bitrate) - static_cast<int64_t>(bitrate)); };
+  size_t nearest = 0;
+  for (size_t i = 1; i < formats.size(); ++i)
+  {
+    const bool nearer = distance(formats[i]) < distance(formats[nearest]) ||
+                        (distance(formats[i]) == distance(formats[nearest]) &&
+                         formats[i].bitrate < formats[nearest].bitrate);
+    if (nearer)
+      nearest = i;
+  }
+  return nearest;
+}
+
+/*! Removes the entry for `format`; false when there is none. */
+template<typename Format>
+bool Remove(std::vector<Format>& formats, const FormatId& format)
+{
+  const auto found = std::find_if(formats.begin(), formats.end(), [&format](const Format& entry)
+                                  { return entry.format == format; });
+  if (found == formats.end())
+    return false;
+  formats.erase(found);
+  return true;
+}
 } // namespace
 
 Downloader::Downloader(Session& session, demux::Demuxer& demuxer, DownloaderTiming timing)
@@ -128,21 +158,8 @@ AudioTrack Downloader::ComparableFormat(const std::string& trackId) const
   const std::vector<AudioTrack> formats = FormatsOfTrack(m_audioFormats, trackId);
   if (formats.empty())
     return {};
-  const int64_t playing = m_trackFormats.empty() ? 0 : m_trackFormats[m_currentAudio].bitrate;
-  if (playing == 0)
-    return formats.front();
-  const auto distance = [playing](const AudioTrack& format)
-  { return std::llabs(static_cast<int64_t>(format.bitrate) - playing); };
-  const AudioTrack* nearest = &formats.front();
-  for (const AudioTrack& format : formats)
-  {
-    const bool nearer =
-        distance(format) < distance(*nearest) ||
-        (distance(format) == distance(*nearest) && format.bitrate < nearest->bitrate);
-    if (nearer)
-      nearest = &format;
-  }
-  return *nearest;
+  const uint32_t playing = m_trackFormats.empty() ? 0 : m_trackFormats[m_currentAudio].bitrate;
+  return playing == 0 ? formats.front() : formats[NearestBitrate(formats, playing)];
 }
 
 /*! Plays an audio format and makes its track's formats the ones adapted among. */
@@ -241,6 +258,8 @@ bool Downloader::HandleResult(FetchResult result)
   }
   if (result == FetchResult::RELOAD)
     return Reload(ReloadReason::REQUESTED, m_session.Error());
+  if (result == FetchResult::FORMAT_REFUSED)
+    return DropRefusedFormat();
   if (result == FetchResult::RETRY && ++m_retries <= MAX_RETRIES)
   {
     Pause(m_timing.retryPause * m_retries);
@@ -254,6 +273,46 @@ bool Downloader::HandleResult(FetchResult result)
   }
   Finish(m_session.Error());
   return false;
+}
+
+/*! Goes on without the format the server refused; on giving up it has finished the download. */
+bool Downloader::DropRefusedFormat()
+{
+  const bool dropped =
+      m_session.RefusedStream() == SegmentKind::AUDIO ? DropRefusedAudio() : DropRefusedVideo();
+  if (!dropped)
+    Finish(m_session.Error());
+  return dropped;
+}
+
+/*! Drops the refused video format and switches to the remaining one nearest its bitrate. */
+bool Downloader::DropRefusedVideo()
+{
+  const FormatId refused = m_session.VideoFormat();
+  const uint32_t bitrate = m_candidates.empty() ? 0 : m_candidates[m_currentCandidate].bitrate;
+  if (!Remove(m_candidates, refused) || m_candidates.empty())
+    return false;
+  m_currentCandidate = NearestBitrate(m_candidates, bitrate);
+  m_session.SelectVideoFormat(m_candidates[m_currentCandidate].format);
+  if (m_onQuality)
+    m_onQuality(m_candidates[m_currentCandidate], UsableBytesPerSecond());
+  return true;
+}
+
+/*! Drops the refused audio format, from every track's, and switches to the playing track's remaining
+ *  one nearest its bitrate. */
+bool Downloader::DropRefusedAudio()
+{
+  const FormatId refused = m_session.AudioFormat();
+  const uint32_t bitrate = m_trackFormats.empty() ? 0 : m_trackFormats[m_currentAudio].bitrate;
+  Remove(m_audioFormats, refused);
+  if (!Remove(m_trackFormats, refused) || m_trackFormats.empty())
+    return false;
+  m_currentAudio = NearestBitrate(m_trackFormats, bitrate);
+  m_session.SwitchAudioFormat(m_trackFormats[m_currentAudio].format);
+  if (m_onAudioQuality)
+    m_onAudioQuality(m_trackFormats[m_currentAudio], UsableBytesPerSecond());
+  return true;
 }
 
 /*! Whether the address expires within the margin, and hasn't been reloaded for that already. */

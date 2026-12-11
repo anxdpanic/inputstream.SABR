@@ -58,6 +58,9 @@ using Reloader =
  * estimate, reports it with the display size to the server, and switches format when ChooseVideo says so.
  * Given several formats of the playing audio track, it switches among them when ChooseAudio says so.
  *
+ * When the server refuses a selected format (FORMAT_REFUSED), it drops that format from those it
+ * adapts among and goes on with the one nearest its bitrate; with none left, playback ends.
+ *
  * Given a Reloader, it reloads when the server asks to, a minute before the address expires, and when
  * requests keep failing; playback goes on from where it is. Without one, a server's reload request ends
  * playback.
@@ -125,6 +128,9 @@ private:
   bool NeedsMore() const;
   bool HandleResult(FetchResult result);
   bool AddressExpiring() const;
+  bool DropRefusedFormat();
+  bool DropRefusedVideo();
+  bool DropRefusedAudio();
   bool Reload(ReloadReason reason, const sabr::Error& onFailure);
   void AdaptQuality();
   QualityInputs CurrentInputs() const;
