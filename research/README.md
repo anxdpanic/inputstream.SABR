@@ -47,6 +47,10 @@ calls passing "n" are logger tags and query reads, and the only n-shaped functio
 **Constraints.** No JavaScript runtime on the device and no external solver service. With those, and `n`
 alone not being enough, members-only playback isn't reachable; the add-on says so plainly instead (anxdpanic/plugin.video.youtube#1682).
 
+**A JavaScript runtime on the device.** `quickjs/` tries an embedded QuickJS (2026-12-11): it solves `n` with
+yt-dlp's solver and mints PO tokens, and signed-out MWEB SABR streams play through inputstream.sabr once `n`
+is solved. See [quickjs/README.md](quickjs/README.md).
+
 ## Scripts
 
 | Script | Runs on | Does |
