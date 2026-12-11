@@ -7,6 +7,7 @@
 #include "Downloader.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace sabr::player
 {
@@ -118,23 +119,30 @@ void Downloader::RestartWithAudioTrack()
   ApplyAudioTrack();
 }
 
-/*! A track's format closest to the playing audio's bitrate without going over, or its lowest. */
+/*!
+ * A track's format with the bitrate nearest the playing audio's (the lower of two as near), or its first
+ * when the playing one's bitrate isn't known. Tracks' formats of one quality differ by a few kbit/s.
+ */
 AudioTrack Downloader::ComparableFormat(const std::string& trackId) const
 {
   const std::vector<AudioTrack> formats = FormatsOfTrack(m_audioFormats, trackId);
   if (formats.empty())
     return {};
-  const uint32_t playing = m_trackFormats.empty() ? 0 : m_trackFormats[m_currentAudio].bitrate;
-  const AudioTrack* best = nullptr;
-  const AudioTrack* lowest = &formats.front();
+  const int64_t playing = m_trackFormats.empty() ? 0 : m_trackFormats[m_currentAudio].bitrate;
+  if (playing == 0)
+    return formats.front();
+  const auto distance = [playing](const AudioTrack& format)
+  { return std::llabs(static_cast<int64_t>(format.bitrate) - playing); };
+  const AudioTrack* nearest = &formats.front();
   for (const AudioTrack& format : formats)
   {
-    if (format.bitrate < lowest->bitrate)
-      lowest = &format;
-    if (format.bitrate <= playing && (!best || format.bitrate > best->bitrate))
-      best = &format;
+    const bool nearer =
+        distance(format) < distance(*nearest) ||
+        (distance(format) == distance(*nearest) && format.bitrate < nearest->bitrate);
+    if (nearer)
+      nearest = &format;
   }
-  return playing == 0 ? formats.front() : best ? *best : *lowest;
+  return *nearest;
 }
 
 /*! Plays an audio format and makes its track's formats the ones adapted among. */

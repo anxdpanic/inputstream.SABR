@@ -153,11 +153,13 @@ follow what the player reports holding:
 ## Audio tracks
 
 The caller passes one or more formats per track. The InputStream lists every track once as an audio stream
-(ids 2, 3, ...), each described with the playing track's format and its own language, name and default, original and dubbed
-flags. When the viewer picks another, Kodi closes the audio stream, opens the new one (`OpenStream`) and seeks to
-the current time; the InputStream gives the track to the Downloader, which picks its format closest to the
-playing one's bitrate without going over and hands it to the Session at that seek
-(`Session::SelectAudioFormat`), so the next request selects its format and names its track (ClientAbrState 69).
+(ids 2, 3, ...), each described with the playing track's format and its own language, name and default,
+original and dubbed flags. When the viewer picks another, Kodi closes the audio stream, opens the new one
+(`OpenStream`) and seeks to the current time; the InputStream gives the track to the Downloader, which picks
+the track's format with the bitrate nearest the playing one's (tracks' formats of one quality differ by a few
+kbit/s) and hands it to the Session (`Session::SelectAudioFormat`), so the next request selects it and names
+its track (ClientAbrState 69). The download thread starts over from the player time itself rather than
+waiting for that seek: when Kodi restores the track picked last time as playback starts, it doesn't seek.
 
 ## Colour and HDR
 

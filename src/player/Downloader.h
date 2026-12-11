@@ -93,7 +93,7 @@ public:
   void SelectAudioTrack(const AudioTrack& format);
 
   /*!
-   * \brief Plays another track, in the format closest to the playing one's bitrate. A running download
+   * \brief Plays another track, in its format with the bitrate nearest the playing one's. A running download
    *        restarts from the player time with it; Kodi seeks right after a viewer picks another audio
    *        stream, but not when it restores the one picked last time as playback starts.
    */

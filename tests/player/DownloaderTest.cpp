@@ -438,3 +438,23 @@ TEST(PlayerDownloader, ChangesTrackWithoutASeek)
   ASSERT_FALSE(rig.transport.bodies.empty());
   EXPECT_EQ(SelectedAudio(rig.transport.bodies.back(), 2), 77u);
 }
+
+TEST(PlayerDownloader, ChangesTrackToTheNearestBitrate)
+{
+  // English plays at 51.0 kbit/s; German's like format is 51.4, a little higher, and its next 33.
+  Rig rig;
+  rig.transport.replies = {FirstReply(), SecondReply()};
+  rig.downloader.SetAudioFormats(
+      {AudioFormat(AUDIO_ITAG, 1, "en.4", 51000), AudioFormat(599, 2, "en.4", 33000),
+       AudioFormat(599, 78, "de.3", 33100), AudioFormat(AUDIO_ITAG, 77, "de.3", 51400)},
+      nullptr);
+  rig.downloader.SelectAudioTrack(AudioFormat(AUDIO_ITAG, 1, "en.4", 51000));
+  rig.downloader.Start();
+  ASSERT_EQ(Drain(rig.demuxer), 4);
+  rig.downloader.ChangeAudioTrack("de.3");
+  rig.transport.replies = {SecondReply()};
+  rig.downloader.Seek(1000);
+  Drain(rig.demuxer);
+  rig.downloader.Stop();
+  EXPECT_EQ(SelectedAudio(rig.transport.bodies.back(), 2), 77u);
+}
