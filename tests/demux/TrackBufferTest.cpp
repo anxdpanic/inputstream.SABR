@@ -201,6 +201,21 @@ TEST(DemuxTrackBuffer, NeedsTheSegmentsOwnFormat)
   EXPECT_FALSE(buffer.AddMediaSegment(NEW, MediaSegmentFor(0, 90000, 1, 0)));
 }
 
+TEST(DemuxTrackBuffer, TakesTheTrackFromASelfInitializingSegment)
+{
+  // A live segment: init segment and media segment in one.
+  TrackBuffer buffer(STREAM_VIDEO);
+  ASSERT_TRUE(buffer.AddMediaSegment(
+      OLD, Cat({InitSegmentFor("vide", 90000), MediaSegmentFor(0, 90000, 1, 10)}), 1));
+  ASSERT_TRUE(buffer.AddMediaSegment(
+      OLD, Cat({InitSegmentFor("vide", 90000), MediaSegmentFor(90000, 90000, 1, 11)}), 2));
+  ASSERT_TRUE(buffer.HasTrack());
+  EXPECT_EQ(buffer.Track().timescale, 90000u);
+  EXPECT_EQ(buffer.Pop().generation, 0u);
+  // The second segment's own init segment doesn't start another generation.
+  EXPECT_EQ(buffer.Pop().generation, 0u);
+}
+
 TEST(DemuxTrackBuffer, SwitchesContainerAndReadsALateSegmentOfTheOldOne)
 {
   // MP4 audio switches to WebM; the MP4 segment for 1 s arrives after the WebM init segment.

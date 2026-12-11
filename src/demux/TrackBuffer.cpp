@@ -64,10 +64,12 @@ bool TrackBuffer::AddSamples(int32_t itag,
                              const std::vector<uint8_t>& data,
                              bool whole)
 {
+  // A live segment carries its own init segment (ftyp and moov before the moof); a format first seen that
+  // way takes its track from it, once.
+  if (m_formats.count(itag) == 0 && !SetInitSegment(itag, data))
+    return false;
   const auto found = m_formats.find(itag);
   std::vector<media::Sample> samples;
-  if (found == m_formats.end())
-    return false;
   const bool parsed = whole ? ParseSamples(found->second, data, samples)
                             : ParseAvailableSamples(found->second, data, samples);
   if (!parsed)

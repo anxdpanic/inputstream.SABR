@@ -56,7 +56,8 @@ public:
 
   /*!
    * \brief Merges a media segment's samples into the queue as packets, read with its format's init
-   *        segment; false when the format has none or the segment can't be read. A segment Kodi has
+   *        segment, or for a format without one, the init segment the media segment starts with (as a
+   *        live stream's do); false when there is neither or the segment can't be read. A segment Kodi has
    *        already moved past is dropped, which isn't a failure.
    */
   bool AddMediaSegment(int32_t itag, const std::vector<uint8_t>& data, int32_t sequence = -1);
