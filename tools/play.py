@@ -43,6 +43,9 @@ RELOADS = '/tmp/sabr-reloads.txt'
 CAPTIONS = '/tmp/sabr-captions'
 MAX_CAPTIONS = 10
 DEFAULT_MAX_HEIGHT = 1080
+# YouTube's ultra-low formats (144p H.264 and VP9, ~30 kbit/s AAC and Opus): listed in adaptiveFormats, but
+# a SABR request selecting one is refused (sabr.no_video_selected or sabr.no_audio_selected).
+NOT_OVER_SABR = {597, 598, 599, 600}
 
 
 def client_named(key):
@@ -93,7 +96,7 @@ def codecs_of(fmt):
 def audio_formats(formats, mimes):
     """Every audio format of the mimeTypes (audio/mp4 is AAC, audio/webm is Opus), the default track
     first, each track's highest bitrate first."""
-    audios = [f for f in formats if f.get('mimeType', '').startswith(mimes)]
+    audios = [f for f in formats if f.get('mimeType', '').startswith(mimes) and f['itag'] not in NOT_OVER_SABR]
     return sorted(audios, key=lambda f: (not f.get('audioTrack', {}).get('audioIsDefault', True),
                                          f.get('audioTrack', {}).get('id', ''), -f.get('bitrate', 0)))
 
@@ -114,7 +117,8 @@ def track_entry(fmt):
 def video_candidates(formats, matches, max_height):
     """The videos whose codecs string matches, up to max_height, lowest bitrate first."""
     videos = [f for f in formats if f.get('mimeType', '').startswith('video/')
-              and matches(codecs_of(f), f.get('height', 0)) and f.get('height', 0) <= max_height]
+              and matches(codecs_of(f), f.get('height', 0)) and f.get('height', 0) <= max_height
+              and f['itag'] not in NOT_OVER_SABR]
     return sorted(videos, key=lambda f: f.get('bitrate', 0))
 
 

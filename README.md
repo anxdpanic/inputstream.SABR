@@ -76,6 +76,10 @@ url=<serverAbrStreamingUrl, percent-encoded>&ustreamer_config=<videoPlaybackUstr
 Playback goes on from where it is. A plugin can serve this from a small HTTP server on `127.0.0.1` for the
 length of the playback, as [tools/play.py](tools/play.py) does.
 
+Leave out YouTube's ultra-low formats, itags 597 and 598 (144p video) and 599 and 600 (about 30 kbit/s
+audio): they are listed in `adaptiveFormats`, but YouTube refuses a SABR request that selects one, which
+ends playback.
+
 The formats can be fragmented MP4 (`video/mp4` with `avc1` or `av01`, `audio/mp4` with `mp4a` or `ec-3`) or
 WebM (`video/webm` with `vp9`, `audio/webm` with `opus`), each stream in either. The stream address is tied
 to the IP address that asked for the player response, so the request has to come from the same device.
