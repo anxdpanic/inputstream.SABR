@@ -390,6 +390,8 @@ QualityInputs Downloader::CurrentInputs() const
   inputs.bytesPerSecond = UsableBytesPerSecond();
   inputs.maxHeight = m_displayHeight;
   inputs.bufferedAheadMs = m_session.BufferedEndMs() - m_session.PlayerTimeMs();
+  if (m_session.IsLive())
+    inputs.upSwitchBufferMs = 0;
   return inputs;
 }
 

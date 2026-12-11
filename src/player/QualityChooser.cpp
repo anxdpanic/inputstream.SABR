@@ -103,7 +103,7 @@ size_t ChooseAudio(const std::vector<AudioTrack>& formats,
     return current;
   const size_t target = AudioTarget(formats, Budget(inputs, AUDIO_SHARE));
   const bool up = formats[target].bitrate > formats[current].bitrate;
-  if (up && inputs.bufferedAheadMs < UP_SWITCH_BUFFER_MS)
+  if (up && inputs.bufferedAheadMs < inputs.upSwitchBufferMs)
     return current;
   return target;
 }
@@ -124,7 +124,7 @@ size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
     return current;
   const bool up = next.height > playing.height ||
                   (next.height == playing.height && next.bitrate > playing.bitrate);
-  if (up && currentFits && inputs.bufferedAheadMs < UP_SWITCH_BUFFER_MS)
+  if (up && currentFits && inputs.bufferedAheadMs < inputs.upSwitchBufferMs)
     return current;
   return target;
 }

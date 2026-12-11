@@ -156,3 +156,12 @@ TEST(PlayerAudioChooser, StaysWithoutAnEstimateOrBitrates)
   unknown[3].bitrate = 0;
   EXPECT_EQ(ChooseAudio(unknown, 0, Inputs(0.1, 0, 0)), 1u);
 }
+
+TEST(PlayerQualityChooser, SwitchesUpWithLittleHeldWhenToldTo)
+{
+  // At a live edge only a few seconds can be held.
+  QualityInputs inputs = Inputs(100, 0, 2000);
+  EXPECT_EQ(ChooseVideo(LADDER, 1, inputs), 1u);
+  inputs.upSwitchBufferMs = 0;
+  EXPECT_EQ(ChooseVideo(LADDER, 1, inputs), 3u);
+}
