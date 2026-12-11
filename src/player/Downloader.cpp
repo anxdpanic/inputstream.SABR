@@ -199,6 +199,12 @@ bool Downloader::WaitForTracks(std::chrono::milliseconds timeout)
   return true;
 }
 
+std::optional<LiveMetadata> Downloader::LiveWindow() const
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_liveWindow;
+}
+
 bool Downloader::Failed() const
 {
   std::lock_guard<std::mutex> lock(m_mutex);
@@ -232,6 +238,11 @@ void Downloader::Run()
     if (result == FetchResult::OK)
       AdaptQuality();
     m_durationMs = m_session.DurationMs();
+    if (m_session.Live())
+    {
+      std::lock_guard<std::mutex> lock(m_mutex);
+      m_liveWindow = m_session.Live();
+    }
     if (m_demuxer.Failed())
       return Finish(m_demuxer.Error());
     Pause(PauseAfterReply());

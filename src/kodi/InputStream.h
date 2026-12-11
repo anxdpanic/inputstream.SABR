@@ -45,7 +45,14 @@ public:
   /*! \brief Stops playback and releases everything Open() set up. */
   void Close() override;
 
-  bool IsRealTimeStream() override { return false; }
+  /*! \brief A live stream is: Kodi then keeps playback near the live edge. */
+  bool IsRealTimeStream() override;
+
+  /*!
+   * \brief A live stream's seekable window, for Kodi's timeshift bar: from its start to the newest
+   *        segment that can be played, with positions shown from the window's start. False for a video.
+   */
+  bool GetTimes(kodi::addon::InputstreamTimes& times) override;
 
   bool GetStreamIds(std::vector<unsigned int>& ids) override;
   bool GetStream(int streamid, kodi::addon::InputstreamInfo& info) override;

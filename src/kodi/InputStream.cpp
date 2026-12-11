@@ -38,10 +38,35 @@ CInputStream::~CInputStream()
   Close();
 }
 
+/*! Kodi asks after Open(), so a live stream can add its times (ITIME). */
 void CInputStream::GetCapabilities(kodi::addon::InputstreamCapabilities& capabilities)
 {
-  capabilities.SetMask(INPUTSTREAM_SUPPORTS_IDEMUX | INPUTSTREAM_SUPPORTS_IDISPLAYTIME |
-                       INPUTSTREAM_SUPPORTS_SEEK | INPUTSTREAM_SUPPORTS_PAUSE);
+  uint32_t mask = INPUTSTREAM_SUPPORTS_IDEMUX | INPUTSTREAM_SUPPORTS_IDISPLAYTIME |
+                  INPUTSTREAM_SUPPORTS_SEEK | INPUTSTREAM_SUPPORTS_PAUSE;
+  if (m_session && m_session->IsLive())
+    mask |= INPUTSTREAM_SUPPORTS_ITIME;
+  capabilities.SetMask(mask);
+}
+
+bool CInputStream::IsRealTimeStream()
+{
+  return m_session && m_session->IsLive();
+}
+
+bool CInputStream::GetTimes(kodi::addon::InputstreamTimes& times)
+{
+  const std::optional<LiveMetadata> live = m_downloader ? m_downloader->LiveWindow() : std::nullopt;
+  if (!live || live->maxSeekableMs <= live->minSeekableMs)
+    return false;
+  // Kodi's times are microseconds (DVD_TIME_BASE); the window's start is shown as 0.
+  constexpr double MICROSECONDS_PER_MS = 1000.0;
+  times.SetPtsStart(static_cast<double>(live->minSeekableMs) * MICROSECONDS_PER_MS);
+  times.SetPtsBegin(static_cast<double>(live->minSeekableMs) * MICROSECONDS_PER_MS);
+  times.SetPtsEnd(static_cast<double>(live->maxSeekableMs) * MICROSECONDS_PER_MS);
+  // The wall clock at the window's start, from the head's.
+  const int64_t startWallMs = live->wallTimeMs - (live->headTimeMs - live->minSeekableMs);
+  times.SetStartTime(static_cast<time_t>(startWallMs / 1000));
+  return true;
 }
 
 bool CInputStream::Open(const kodi::addon::InputstreamProperty& props)

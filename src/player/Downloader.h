@@ -122,6 +122,9 @@ public:
   /*! \brief Waits until both streams' tracks are known; false on failure or timeout. */
   bool WaitForTracks(std::chrono::milliseconds timeout);
 
+  /*! \brief A live stream's latest metadata (head and seekable window), safe to read from any thread. */
+  std::optional<LiveMetadata> LiveWindow() const;
+
   /*! \brief The video's length, once the formats' metadata arrived; 0 before. */
   int64_t DurationMs() const { return m_durationMs; }
 
@@ -176,6 +179,7 @@ private:
   /*! The playing track's formats, and which plays. */
   std::vector<AudioTrack> m_trackFormats;
   size_t m_currentAudio = 0;
+  std::optional<LiveMetadata> m_liveWindow;
   /*! An audio format chosen while downloading, applied while the thread is stopped; or a track whose
    *  format is chosen then (keeping the quality). */
   std::optional<AudioTrack> m_pendingAudioTrack;
