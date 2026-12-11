@@ -83,8 +83,7 @@ request, and a stream with no other format left stops.
 
 Live streams and premieres play too: pass the live player response's `serverAbrStreamingUrl` and formats the
 same way. Playback starts at the live edge, and Kodi's timeshift bar covers the stream's DVR window. Live
-streams carry AAC audio only, and each live reply is small, so pick the starting `video_format` at the
-quality wanted.
+streams carry AAC audio only.
 
 The formats can be fragmented MP4 (`video/mp4` with `avc1` or `av01`, `audio/mp4` with `mp4a` or `ec-3`) or
 WebM (`video/webm` with `vp9`, `audio/webm` with `opus`), each stream in either. The stream address is tied
