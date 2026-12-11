@@ -886,3 +886,75 @@ TEST(SabrSession, GivesNoProgressOfASegmentAlreadyHeld)
   ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
   EXPECT_TRUE(sink.progress.empty());
 }
+
+namespace
+{
+SessionConfig LiveConfig()
+{
+  SessionConfig config = Config();
+  config.url = "https://example.googlevideo.com/videoplayback?id=1&source=yt_live_broadcast";
+  return config;
+}
+
+Bytes LiveReply()
+{
+  Bytes reply;
+  Writer live;
+  live.Varint(3, 3059239);
+  live.Varint(4, 15296201333);
+  live.Varint(12, 15253001333333);
+  live.Varint(13, 1000000);
+  live.Varint(14, 15296191333333);
+  live.Varint(15, 1000000);
+  AddPart(reply, ump::PART_LIVE_METADATA, live.Data());
+  Writer seek;
+  seek.Varint(1, 15296191333);
+  seek.Varint(2, 1000);
+  AddPart(reply, ump::PART_SABR_SEEK, seek.Data());
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, TellsALiveAddress)
+{
+  EXPECT_TRUE(IsLiveAddress("https://h/videoplayback?source=yt_live_broadcast&id=1"));
+  EXPECT_TRUE(IsLiveAddress("https://h/videoplayback?source=yt_premiere_broadcast"));
+  EXPECT_FALSE(IsLiveAddress("https://h/videoplayback?source=youtube&id=1"));
+  EXPECT_FALSE(IsLiveAddress("https://h/videoplayback?id=1"));
+}
+
+TEST(SabrSession, StartsALiveStreamAtTheLiveEdge)
+{
+  FakeTransport transport;
+  transport.replies = {LiveReply(), Bytes{}};
+  Session session(LiveConfig(), transport);
+  EXPECT_TRUE(session.IsLive());
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_EQ(PlayerTime(transport.bodies[0]), static_cast<uint64_t>(LIVE_EDGE_MS));
+  // The server moved playback to the edge; the next request asks from there.
+  EXPECT_EQ(session.PlayerTimeMs(), 15296191333);
+  session.Fetch(sink);
+  EXPECT_EQ(PlayerTime(transport.bodies[1]), 15296191333u);
+}
+
+TEST(SabrSession, KeepsTheLiveMetadata)
+{
+  FakeTransport transport;
+  transport.replies = {LiveReply()};
+  Session session(LiveConfig(), transport);
+  RecordingSink sink;
+  EXPECT_FALSE(session.Live().has_value());
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  ASSERT_TRUE(session.Live().has_value());
+  EXPECT_EQ(session.Live()->headTimeMs, 15296201333);
+  EXPECT_EQ(session.Live()->minSeekableMs, 15253001333);
+}
+
+TEST(SabrSession, StartsAVideoAtItsBeginning)
+{
+  FakeTransport transport;
+  Session session(Config(), transport);
+  EXPECT_FALSE(session.IsLive());
+  EXPECT_EQ(session.PlayerTimeMs(), 0);
+}

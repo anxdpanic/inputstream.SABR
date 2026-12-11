@@ -28,6 +28,15 @@
 namespace sabr
 {
 
+/*!
+ * \brief The player time that asks for a live stream's edge: later than any segment (JavaScript's
+ *        largest safe integer, as YouTube's web player sends).
+ */
+constexpr int64_t LIVE_EDGE_MS = 9007199254740991;
+
+/*! \brief Whether a SABR address is a live stream's or a premiere's (its `source` parameter). */
+bool IsLiveAddress(const std::string& url);
+
 /*! \brief What a caller hands the add-on to play one video through SABR. */
 struct SessionConfig
 {
@@ -96,6 +105,18 @@ public:
 
   /*! \brief Where playback is now, so the server paces what it sends. */
   void SetPlayerTime(int64_t timeMs) { m_playerTimeMs = timeMs; }
+
+  /*!
+   * \brief Where playback is: as last set, or where the server moved it (SABR_SEEK). A live stream starts
+   *        at LIVE_EDGE_MS, which asks the server for the live edge, until it moves playback there.
+   */
+  int64_t PlayerTimeMs() const { return m_playerTimeMs; }
+
+  /*! \brief Whether this is a live stream (or a premiere), from its address. */
+  bool IsLive() const { return m_isLive; }
+
+  /*! \brief The live stream's latest metadata: its head and seekable window; nothing before any. */
+  const std::optional<LiveMetadata>& Live() const { return m_live; }
 
   /*!
    * \brief What the player reports about itself in each request: its bandwidth estimate (bytes per
@@ -205,6 +226,7 @@ private:
   bool OnSabrRedirect(const std::vector<uint8_t>& payload);
   bool OnSabrError(const std::vector<uint8_t>& payload);
   bool OnSabrSeek(const std::vector<uint8_t>& payload);
+  bool OnLiveMetadata(const std::vector<uint8_t>& payload);
   bool OnStreamProtectionStatus(const std::vector<uint8_t>& payload);
   bool OnReloadPlayerResponse(const std::vector<uint8_t>& payload);
   void SetUrl(const std::string& url);
@@ -222,6 +244,8 @@ private:
   net::Transport& m_transport;
   std::string m_url;
   int64_t m_expiresAt = 0;
+  bool m_isLive = false;
+  std::optional<LiveMetadata> m_live;
   /*! Whether the reply being read asked for a reload, and the token it sent. */
   bool m_reloadRequested = false;
   /*! Whether the reply being read refused a selected format, and of which stream. */

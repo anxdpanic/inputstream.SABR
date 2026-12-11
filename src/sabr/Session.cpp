@@ -8,6 +8,7 @@
 
 #include "ump/PartType.h"
 #include "util/Gzip.h"
+#include "util/Query.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -27,14 +28,27 @@ constexpr int32_t GZIP = 1;
 constexpr const char* URL_FLAGS = "&ump=1&srfvp=1&alr=yes";
 } // namespace
 
+bool IsLiveAddress(const std::string& url)
+{
+  std::map<std::string, std::string> query;
+  if (!util::ParseQuery(util::QueryOf(url), query))
+    return false;
+  const auto source = query.find("source");
+  return source != query.end() &&
+         (source->second == "yt_live_broadcast" || source->second == "yt_premiere_broadcast");
+}
+
 Session::Session(SessionConfig config, net::Transport& transport)
   : m_config(std::move(config)),
     m_transport(transport),
     m_url(m_config.url),
     m_expiresAt(AddressExpiry(m_config.url)),
+    m_isLive(IsLiveAddress(m_config.url)),
     m_audio(m_config.audioFormat),
     m_video(m_config.videoFormat)
 {
+  if (m_isLive)
+    m_playerTimeMs = LIVE_EDGE_MS;
 }
 
 FetchResult Session::Fetch(SegmentSink& sink)
@@ -296,6 +310,8 @@ bool Session::HandlePart(const ump::Part& part, SegmentSink& sink)
       return OnSabrError(part.payload);
     case ump::PART_SABR_SEEK:
       return OnSabrSeek(part.payload);
+    case ump::PART_LIVE_METADATA:
+      return OnLiveMetadata(part.payload);
     case ump::PART_RELOAD_PLAYER_RESPONSE:
       return OnReloadPlayerResponse(part.payload);
     case ump::PART_STREAM_PROTECTION_STATUS:
@@ -467,6 +483,15 @@ bool Session::OnSabrError(const std::vector<uint8_t>& payload)
         error.type == "sabr.no_audio_selected" ? SegmentKind::AUDIO : SegmentKind::VIDEO;
   }
   return Fail(ErrorKind::SERVER_REFUSED, error.type + " (" + std::to_string(error.code) + ")");
+}
+
+bool Session::OnLiveMetadata(const std::vector<uint8_t>& payload)
+{
+  LiveMetadata live;
+  if (!DecodeLiveMetadata(payload, live))
+    return Fail(ErrorKind::MALFORMED_REPLY, "live metadata");
+  m_live = live;
+  return true;
 }
 
 bool Session::OnSabrSeek(const std::vector<uint8_t>& payload)
