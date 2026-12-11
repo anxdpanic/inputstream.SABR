@@ -124,7 +124,31 @@ void Session::Seek(int64_t timeMs)
 
 bool Session::Finished() const
 {
-  return m_audio.Current().Finished() && m_video.Current().Finished();
+  return (m_audio.Current().Finished() && m_video.Current().Finished()) || LiveEnded();
+}
+
+/*!
+ * Whether a live broadcast is over: the server says it has ended (post_live_dvr), or its newest segment
+ * has stayed the same for STALE_HEAD_UPDATES updates (it went offline); and everything up to that segment
+ * is held, so nothing more will come.
+ */
+bool Session::LiveEnded() const
+{
+  constexpr int STALE_HEAD_UPDATES = 30;
+  if (!m_live || !HeldToLiveHead())
+    return false;
+  return m_live->postLiveDvr || m_staleHeadUpdates >= STALE_HEAD_UPDATES;
+}
+
+/*! Whether both streams are held up to the live stream's newest segment. */
+bool Session::HeldToLiveHead() const
+{
+  const auto heldTo = [this](const StreamFormats& stream)
+  {
+    const FormatState& format = stream.Current();
+    return format.HasBuffered() && format.LastSequence() >= m_live->headSequenceNumber;
+  };
+  return heldTo(m_audio) && heldTo(m_video);
 }
 
 int64_t Session::BufferedEndMs() const
@@ -509,6 +533,8 @@ bool Session::OnLiveMetadata(const std::vector<uint8_t>& payload)
   LiveMetadata live;
   if (!DecodeLiveMetadata(payload, live))
     return Fail(ErrorKind::MALFORMED_REPLY, "live metadata");
+  const bool sameHead = m_live && m_live->headSequenceNumber == live.headSequenceNumber;
+  m_staleHeadUpdates = sameHead ? m_staleHeadUpdates + 1 : 0;
   m_live = live;
   return true;
 }

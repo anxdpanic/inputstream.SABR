@@ -183,7 +183,10 @@ public:
   /*! \brief Moves playback: what is held is forgotten and the next request starts at timeMs. */
   void Seek(int64_t timeMs);
 
-  /*! \brief Whether every format has been received to its end. */
+  /*!
+   * \brief Whether every format has been received to its end; for a live stream, whether the broadcast is
+   *        over and everything up to its newest segment is held.
+   */
   bool Finished() const;
 
   /*! \brief How far both formats are held, in milliseconds; 0 before any media arrived. */
@@ -235,6 +238,8 @@ private:
   bool OnSabrError(const std::vector<uint8_t>& payload);
   bool OnSabrSeek(const std::vector<uint8_t>& payload);
   bool OnLiveMetadata(const std::vector<uint8_t>& payload);
+  bool HeldToLiveHead() const;
+  bool LiveEnded() const;
   bool OnStreamProtectionStatus(const std::vector<uint8_t>& payload);
   bool OnReloadPlayerResponse(const std::vector<uint8_t>& payload);
   void SetUrl(const std::string& url);
@@ -255,6 +260,8 @@ private:
   int64_t m_expiresAt = 0;
   bool m_isLive = false;
   std::optional<LiveMetadata> m_live;
+  /*! How many live metadata updates in a row have named the same head segment. */
+  int m_staleHeadUpdates = 0;
   /*! Whether the reply being read asked for a reload, and the token it sent. */
   bool m_reloadRequested = false;
   /*! Whether the reply being read refused a selected format, and of which stream. */

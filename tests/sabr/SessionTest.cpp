@@ -1025,3 +1025,72 @@ TEST(SabrSession, CountsTheMediaTimeAReplyDelivered)
   EXPECT_EQ(session.LastReply().mediaSegments, 2);
   EXPECT_EQ(session.LastReply().mediaMs, 5000);
 }
+
+namespace
+{
+/*! A live reply naming head segment `head`, the broadcast ended or not, with segment `sequence` of both
+ *  streams when it isn't 0. */
+Bytes LiveSegmentReply(int64_t head, bool ended, int32_t sequence)
+{
+  Bytes reply;
+  Writer live;
+  live.Varint(3, static_cast<uint64_t>(head));
+  live.Varint(4, static_cast<uint64_t>(head) * 5000);
+  if (ended)
+    live.Varint(8, 1);
+  AddPart(reply, ump::PART_LIVE_METADATA, live.Data());
+  if (sequence)
+  {
+    AddSegment(reply, 0, AUDIO_ITAG, sequence, {'a'});
+    AddSegment(reply, 1, VIDEO_ITAG, sequence, {'v'});
+  }
+  return reply;
+}
+} // namespace
+
+TEST(SabrSession, FinishesALiveStreamWhenTheBroadcastHasEndedAndAllIsHeld)
+{
+  FakeTransport transport;
+  transport.replies = {LiveSegmentReply(3, false, 2), LiveSegmentReply(3, true, 0),
+                       LiveSegmentReply(3, true, 3)};
+  Session session(LiveConfig(), transport);
+  RecordingSink sink;
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_FALSE(session.Finished());
+  // Ended, but segment 3, the head, isn't held yet.
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_FALSE(session.Finished());
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_TRUE(session.Finished());
+}
+
+TEST(SabrSession, FinishesALiveStreamWhoseHeadStopsAdvancing)
+{
+  FakeTransport transport;
+  transport.replies.push_back(LiveSegmentReply(2, false, 2));
+  for (int i = 0; i < 30; ++i)
+    transport.replies.push_back(LiveSegmentReply(2, false, 0));
+  Session session(LiveConfig(), transport);
+  RecordingSink sink;
+  for (int i = 0; i < 30; ++i)
+  {
+    ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+    EXPECT_FALSE(session.Finished());
+  }
+  ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+  EXPECT_TRUE(session.Finished());
+}
+
+TEST(SabrSession, KeepsALiveStreamGoingWhileItsHeadAdvances)
+{
+  FakeTransport transport;
+  for (int i = 2; i < 40; ++i)
+    transport.replies.push_back(LiveSegmentReply(i, false, i));
+  Session session(LiveConfig(), transport);
+  RecordingSink sink;
+  for (int i = 2; i < 40; ++i)
+  {
+    ASSERT_EQ(session.Fetch(sink), FetchResult::OK);
+    EXPECT_FALSE(session.Finished());
+  }
+}

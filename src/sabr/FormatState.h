@@ -53,6 +53,9 @@ public:
   /*! \brief The run as the request reports it. Only meaningful when HasBuffered(). */
   BufferedRange Buffered() const { return m_buffered; }
 
+  /*! \brief The run's last segment number. Only meaningful when HasBuffered(). */
+  int32_t LastSequence() const { return m_buffered.endSegmentIndex; }
+
   /*! \brief Where the run ends, in milliseconds. Only meaningful when HasBuffered(). */
   int64_t BufferedEndMs() const { return m_buffered.startTimeMs + m_buffered.durationMs; }
 
