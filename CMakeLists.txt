@@ -21,6 +21,7 @@ set(CORE_SOURCES
   src/net/ReadBody.cpp
   src/player/BandwidthEstimator.cpp
   src/player/Downloader.cpp
+  src/player/PlaybackClock.cpp
   src/player/QualityChooser.cpp
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
@@ -64,6 +65,7 @@ set(CORE_HEADERS
   src/net/Transport.h
   src/player/BandwidthEstimator.h
   src/player/Downloader.h
+  src/player/PlaybackClock.h
   src/player/QualityChooser.h
   src/protobuf/Reader.h
   src/protobuf/WireType.h

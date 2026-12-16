@@ -14,6 +14,7 @@ set(TEST_SOURCES
   net/ReadBodyTest.cpp
   player/BandwidthEstimatorTest.cpp
   player/DownloaderTest.cpp
+  player/PlaybackClockTest.cpp
   player/QualityChooserTest.cpp
   protobuf/ReaderTest.cpp
   protobuf/WriterTest.cpp

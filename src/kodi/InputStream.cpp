@@ -15,6 +15,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <thread>
 
 #include <kodi/Filesystem.h>
 #include <kodi/General.h>
@@ -180,6 +181,11 @@ DEMUX_PACKET* CInputStream::DemuxRead()
 {
   if (!m_demuxer)
     return nullptr;
+  if (AheadOfPlayback())
+  {
+    std::this_thread::sleep_for(PACKET_WAIT);
+    return AllocateDemuxPacket(0);
+  }
   demux::Packet packet;
   switch (m_demuxer->WaitForPacket(packet, PACKET_WAIT))
   {
@@ -204,8 +210,31 @@ bool CInputStream::DemuxSeekTime(double time, bool backwards, double& startpts)
   const int64_t timeMs = static_cast<int64_t>(time);
   m_downloader->Seek(timeMs);
   m_lastPtsMs = timeMs;
+  {
+    std::lock_guard<std::mutex> lock(m_playbackClockMutex);
+    m_playbackClock.Reset();
+  }
   startpts = static_cast<double>(timeMs) * 1000;
   return true;
+}
+
+void CInputStream::DemuxSetSpeed(int speed)
+{
+  std::lock_guard<std::mutex> lock(m_playbackClockMutex);
+  m_playbackClock.SetSpeed(speed, player::PlaybackClock::Clock::now());
+}
+
+/*!
+ * Kodi takes packets as long as its queues have room, and on some players that is minutes of video.
+ * Downloading goes by what Kodi has taken, so this keeps it near what is playing; a live stream
+ * arrives at the pace it is made and is left alone.
+ */
+bool CInputStream::AheadOfPlayback()
+{
+  if (!m_session || m_session->IsLive())
+    return false;
+  std::lock_guard<std::mutex> lock(m_playbackClockMutex);
+  return !m_playbackClock.MayHand(m_lastPtsMs, player::PlaybackClock::Clock::now());
 }
 
 void CInputStream::SetVideoResolution(unsigned int width, unsigned int height)
@@ -389,6 +418,10 @@ DEMUX_PACKET* CInputStream::ToDemuxPacket(const demux::Packet& packet)
   out->recoveryPoint = packet.keyframe;
   m_lastPtsMs = packet.ptsUs / 1000;
   m_downloader->SetPlayerTime(m_lastPtsMs);
+  {
+    std::lock_guard<std::mutex> lock(m_playbackClockMutex);
+    m_playbackClock.Handed(m_lastPtsMs, player::PlaybackClock::Clock::now());
+  }
   return out;
 }
 

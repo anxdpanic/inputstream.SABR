@@ -9,12 +9,14 @@
 #include "demux/Demuxer.h"
 #include "kodi/KodiTransport.h"
 #include "player/Downloader.h"
+#include "player/PlaybackClock.h"
 #include "sabr/Error.h"
 #include "sabr/NResolver.h"
 #include "sabr/Session.h"
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 
 #include <kodi/addon-instance/Inputstream.h>
 
@@ -71,6 +73,9 @@ public:
    */
   bool DemuxSeekTime(double time, bool backwards, double& startpts) override;
 
+  /*! \brief Kodi's play speed (0 when paused), which the guess of where playback is follows. */
+  void DemuxSetSpeed(int speed) override;
+
   /*! \brief The display's size: video quality stays within its height. */
   void SetVideoResolution(unsigned int width, unsigned int height) override;
   void SetVideoResolution(unsigned int width,
@@ -85,6 +90,8 @@ private:
   bool StartDownload(const kodi::addon::InputstreamProperty& props);
   bool CheckCodecs();
   DEMUX_PACKET* ToDemuxPacket(const demux::Packet& packet);
+  /*! \brief Whether Kodi already holds media as far ahead of playback as it may. */
+  bool AheadOfPlayback();
   DEMUX_PACKET* StreamChangePacket();
   int AudioStreamId(size_t trackIndex) const;
   bool IsAudioTrackStream(int streamid) const;
@@ -107,6 +114,9 @@ private:
   std::unique_ptr<demux::Demuxer> m_demuxer;
   std::unique_ptr<player::Downloader> m_downloader;
   std::atomic<int64_t> m_lastPtsMs{0};
+  /*! Where playback likely is, so Kodi is not handed media far ahead of it (VOD only). */
+  player::PlaybackClock m_playbackClock;
+  std::mutex m_playbackClockMutex;
   /*! The display's size, kept for a download started after Kodi gave it. */
   std::atomic<uint32_t> m_displayWidth{0};
   std::atomic<uint32_t> m_displayHeight{0};
