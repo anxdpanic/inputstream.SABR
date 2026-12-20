@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, Piers]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
 
 env:
   ADDON_ID: inputstream.sabr
-  KODI_REF: 21.3-Omega
+  KODI_REF: 22.0rc2-Piers
   CLANG_FORMAT_VERSION: 18.1.8
   # The webOS SDK named by webos_sdk in .github/platforms.json (2026.11-webos), x86_64 host build.
   WEBOS_SDK_SHA256: 6037927d651a0ee7721337af5ee23f015cde5cfac298cd457db9d5f3df6c56f6

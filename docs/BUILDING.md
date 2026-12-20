@@ -1,7 +1,8 @@
 # Building inputstream.sabr
 
 inputstream.sabr is a Kodi binary add-on: a shared library plus `addon.xml`, built with CMake against Kodi's
-add-on development kit. It targets Kodi 21 (Omega), InputStream API 3.3.0.
+add-on development kit. This branch, `Piers`, targets Kodi 22 (Piers), InputStream API 3.4; `main` targets
+Kodi 21 (Omega), InputStream API 3.3.0.
 
 ## On a Vero (or any Linux box running Kodi)
 
@@ -71,7 +72,7 @@ it declares: after installing a build that declares new ones, run `kodi-send --a
 ## Inside Kodi's own add-on build
 
 Like Kodi's other binary add-ons, it also builds through Kodi's `cmake/addons` project, which is how CI builds
-it. From a checkout of [xbmc/xbmc](https://github.com/xbmc/xbmc) at `21.3-Omega`:
+it. From a checkout of [xbmc/xbmc](https://github.com/xbmc/xbmc) at `22.0rc2-Piers`:
 
 ```sh
 mkdir -p addon-defs/inputstream.sabr
@@ -115,7 +116,7 @@ ctest --test-dir build --output-on-failure
 |---|---|
 | Formatting | `clang-format --dry-run --Werror` (version 18.1.8, Kodi's `.clang-format`) over every `.cpp` and `.h` |
 | Unit tests | builds the Kodi-free core with `BUILD_ADDON=OFF` and runs its googletest suite, on x86_64 and aarch64 |
-| Add-on | builds through Kodi's `cmake/addons` at `21.3-Omega`, as above, for Linux (x86_64, aarch64, armhf; in Debian 11, so the add-on loads on glibc 2.31 and newer), Android (arm64-v8a, armeabi-v7a), webOS (armv7, with the buildroot-nc4 SDK), Windows (x86_64) and macOS (universal), uploading each add-on zip; for a `v*` tag (or a manual run with *all_platforms*) also Android (x86_64, x86) and Windows (x86). `.github/platforms.json` lists them |
+| Add-on | builds through Kodi's `cmake/addons` at `22.0rc2-Piers`, as above, for Linux (x86_64, aarch64, armhf; in Debian 11, so the add-on loads on glibc 2.31 and newer), Android (arm64-v8a, armeabi-v7a), webOS (armv7, with the buildroot-nc4 SDK), Windows (x86_64) and macOS (universal), uploading each add-on zip; for a `v*` tag (or a manual run with *all_platforms*) also Android (x86_64, x86) and Windows (x86). `.github/platforms.json` lists them |
 | Release | for a `v*` tag, once everything passes: a GitHub release named after the tag, with every zip attached; a tag with a suffix (`v21.1.0-beta1`) makes a pre-release |
 
 To release, set the version in `inputstream.sabr/addon.xml.in`, commit, then tag and push the tag:
