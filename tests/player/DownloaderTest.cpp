@@ -97,6 +97,19 @@ TEST(PlayerDownloader, DownloadsToTheEnd)
   EXPECT_EQ(rig.transport.urls.size(), 2u);
 }
 
+TEST(PlayerDownloader, WaitsForTheFirstVideo)
+{
+  Rig rig;
+  Bytes policy;
+  AddPolicy(policy, 60000, {});
+  rig.transport.replies = {FirstReply(), SecondReply()};
+  rig.transport.replies.front().insert(rig.transport.replies.front().end(), policy.begin(),
+                                       policy.end());
+  rig.downloader.Start();
+  EXPECT_TRUE(rig.downloader.WaitForVideo(1000ms, 5000ms));
+  EXPECT_FALSE(rig.downloader.WaitForVideo(2000ms, 100ms));
+}
+
 TEST(PlayerDownloader, StopsOnAFatalError)
 {
   Bytes refusal;
@@ -254,6 +267,14 @@ TEST(PlayerDownloader, SwitchesDownUnderABandwidthCap)
   EXPECT_EQ(switches, (std::vector<int32_t>{135}));
   const Bytes state = Fields(rig.transport.bodies[1]).find(1)->second.Bytes();
   EXPECT_LE(Fields(state).find(23)->second.value, 125000u);
+  // What was measured isn't capped: the next playback's cap may differ.
+  EXPECT_GT(rig.downloader.MeasuredBytesPerSecond(), 125000u);
+}
+
+TEST(PlayerDownloader, MeasuresNothingBeforeAReply)
+{
+  Rig rig;
+  EXPECT_EQ(rig.downloader.MeasuredBytesPerSecond(), 0u);
 }
 
 namespace
@@ -509,6 +530,25 @@ TEST(PlayerDownloader, GoesOnWithoutARefusedVideoFormat)
   EXPECT_FALSE(downloader.Failed());
   EXPECT_EQ(switches, (std::vector<int32_t>{VIDEO_ITAG}));
   EXPECT_EQ(SelectedVideo(transport.bodies[1]), static_cast<uint64_t>(VIDEO_ITAG));
+}
+
+TEST(PlayerDownloader, AsksForAnotherFormatWithoutTheRefusalsBackoff)
+{
+  FakeTransport transport;
+  SessionConfig config = Config();
+  config.videoFormat = {598, 9, ""};
+  Session session(config, transport);
+  Demuxer demuxer;
+  Downloader downloader(session, demuxer, FAST);
+  downloader.SetVideoCandidates(
+      {{{598, 9, ""}, 80000, 256, 144}, {Config().videoFormat, 5000000, 1920, 1080}}, nullptr);
+  Bytes refusal;
+  AddPolicy(refusal, 60000, {});
+  const Bytes error = Refusal("sabr.no_video_selected");
+  refusal.insert(refusal.end(), error.begin(), error.end());
+  transport.replies = {refusal, FirstReply(), SecondReply()};
+  downloader.Start();
+  EXPECT_TRUE(downloader.WaitForTracks(5000ms));
 }
 
 TEST(PlayerDownloader, GoesOnWithoutARefusedAudioFormat)

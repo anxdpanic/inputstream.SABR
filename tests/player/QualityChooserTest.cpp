@@ -52,6 +52,37 @@ TEST(PlayerQualityChooser, GoesByTheLargestDisplayModeWhenKodiSwitchesToIt)
   EXPECT_EQ(size.height, 1080u);
 }
 
+TEST(PlayerQualityChooser, StartsAtWhatHalfTheLastBandwidthCarries)
+{
+  // The caller starts at 720p. Half of 40 Mbit/s carries 2160p at 20; half of 39 only 1080p.
+  EXPECT_EQ(ChooseStart(LADDER, 1, Inputs(40, 2160, 0)), 3u);
+  EXPECT_EQ(ChooseStart(LADDER, 1, Inputs(39, 2160, 0)), 2u);
+  // No taller than the display.
+  EXPECT_EQ(ChooseStart(LADDER, 1, Inputs(100, 1080, 0)), 2u);
+}
+
+TEST(PlayerQualityChooser, StartsWhereTheCallerSaysOtherwise)
+{
+  // Never shorter than the caller's start, however slow the last playback was.
+  EXPECT_EQ(ChooseStart(LADDER, 1, Inputs(1, 2160, 0)), 1u);
+  EXPECT_EQ(ChooseStart(LADDER, 3, Inputs(12, 2160, 0)), 3u);
+  // Nothing measured yet, no display size, no such format.
+  EXPECT_EQ(ChooseStart(LADDER, 1, Inputs(0, 2160, 0)), 1u);
+  EXPECT_EQ(ChooseStart(LADDER, 1, Inputs(100, 0, 0)), 1u);
+  EXPECT_EQ(ChooseStart({}, 0, Inputs(100, 2160, 0)), 0u);
+}
+
+TEST(PlayerQualityChooser, StartsWithTheCheaperOfTwoAsTall)
+{
+  std::vector<VideoCandidate> ladder = LADDER;
+  ladder.push_back({{401, 1, ""}, 12000000, 3840, 2160});
+  EXPECT_EQ(ChooseStart(ladder, 1, Inputs(100, 2160, 0)), 4u);
+  // The caller's own format stays when a cheaper one is only as tall: it may prefer its codec.
+  ladder = LADDER;
+  ladder.push_back({{247, 1, ""}, 1500000, 1280, 720});
+  EXPECT_EQ(ChooseStart(ladder, 1, Inputs(6, 2160, 0)), 1u);
+}
+
 TEST(PlayerQualityChooser, PicksTheBestFormatTheBandwidthCarries)
 {
   // 80 % of 8 Mbit/s is 6.4: 1080p fits, 2160p doesn't.

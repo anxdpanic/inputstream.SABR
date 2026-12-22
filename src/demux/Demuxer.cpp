@@ -50,6 +50,12 @@ bool Demuxer::HasTracks() const
   return m_audio.HasTrack() && m_video.HasTrack();
 }
 
+bool Demuxer::HoldsVideo(int64_t durationUs) const
+{
+  std::lock_guard<std::mutex> lock(m_mutex);
+  return m_ended || (!m_video.Empty() && m_video.EndUs() - m_video.NextDtsUs() >= durationUs);
+}
+
 bool Demuxer::Track(StreamId stream, media::TrackInfo& track) const
 {
   std::lock_guard<std::mutex> lock(m_mutex);

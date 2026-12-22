@@ -102,6 +102,19 @@ TEST(DemuxDemuxer, WaitsForTheOtherStream)
   EXPECT_EQ(demuxer->WaitForPacket(packet, 0ms), ReadResult::PACKET);
 }
 
+TEST(DemuxDemuxer, TellsHowMuchVideoIsQueued)
+{
+  auto demuxer = WithTracks();
+  EXPECT_FALSE(demuxer->HoldsVideo(1000000));
+  demuxer->OnMediaSegment(SegmentKind::AUDIO, AUDIO, {}, MediaSegmentFor(0, 48000, 4, 0));
+  EXPECT_FALSE(demuxer->HoldsVideo(1000000));
+  demuxer->OnMediaSegment(SegmentKind::VIDEO, VIDEO, {}, MediaSegmentFor(0, 90000, 2, 0));
+  EXPECT_TRUE(demuxer->HoldsVideo(2000000));
+  EXPECT_FALSE(demuxer->HoldsVideo(2000001));
+  demuxer->SetEnded();
+  EXPECT_TRUE(demuxer->HoldsVideo(2000001));
+}
+
 TEST(DemuxDemuxer, WakesWhenASegmentArrives)
 {
   auto demuxer = WithTracks();
