@@ -532,6 +532,25 @@ TEST(PlayerDownloader, GoesOnWithoutARefusedVideoFormat)
   EXPECT_EQ(SelectedVideo(transport.bodies[1]), static_cast<uint64_t>(VIDEO_ITAG));
 }
 
+TEST(PlayerDownloader, AsksForAnotherFormatWithoutTheRefusalsBackoff)
+{
+  FakeTransport transport;
+  SessionConfig config = Config();
+  config.videoFormat = {598, 9, ""};
+  Session session(config, transport);
+  Demuxer demuxer;
+  Downloader downloader(session, demuxer, FAST);
+  downloader.SetVideoCandidates(
+      {{{598, 9, ""}, 80000, 256, 144}, {Config().videoFormat, 5000000, 1920, 1080}}, nullptr);
+  Bytes refusal;
+  AddPolicy(refusal, 60000, {});
+  const Bytes error = Refusal("sabr.no_video_selected");
+  refusal.insert(refusal.end(), error.begin(), error.end());
+  transport.replies = {refusal, FirstReply(), SecondReply()};
+  downloader.Start();
+  EXPECT_TRUE(downloader.WaitForTracks(5000ms));
+}
+
 TEST(PlayerDownloader, GoesOnWithoutARefusedAudioFormat)
 {
   Rig rig;

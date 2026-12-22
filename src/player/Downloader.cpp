@@ -262,7 +262,9 @@ void Downloader::Run()
     }
     if (m_demuxer.Failed())
       return Finish(m_demuxer.Error());
-    Pause(PauseAfterReply());
+    // A refusal's backoff is for asking the same again; the next request asks for another format.
+    if (result != FetchResult::FORMAT_REFUSED)
+      Pause(PauseAfterReply());
   }
 }
 
