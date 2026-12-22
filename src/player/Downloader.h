@@ -120,6 +120,10 @@ public:
   /*! \brief Caps the bandwidth the quality choice may use, bits per second; 0 for no limit. */
   void SetMaxBandwidth(uint64_t bitsPerSecond) { m_maxBandwidth = bitsPerSecond; }
 
+  /*! \brief The bandwidth measured, bytes per second, whatever the cap; 0 when nothing was. Only while
+   *         stopped. */
+  uint64_t MeasuredBytesPerSecond() const { return m_estimator.BytesPerSecond(); }
+
   /*! \brief The display's size, from Kodi; quality stays within its height. */
   void SetDisplaySize(uint32_t width, uint32_t height);
 
@@ -128,6 +132,10 @@ public:
 
   /*! \brief Waits until both streams' tracks are known; false on failure or timeout. */
   bool WaitForTracks(std::chrono::milliseconds timeout);
+
+  /*! \brief Waits until `duration` of video is queued, or all there is; false when it isn't in time, or
+   *         the download failed. */
+  bool WaitForVideo(std::chrono::milliseconds duration, std::chrono::milliseconds timeout);
 
   /*! \brief A live stream's latest metadata (head and seekable window), safe to read from any thread. */
   std::optional<LiveMetadata> LiveWindow() const;
@@ -140,6 +148,7 @@ public:
 
 private:
   void Run();
+  bool WaitFor(const std::function<bool()>& arrived, std::chrono::milliseconds timeout) const;
   bool NeedsMore() const;
   std::chrono::milliseconds PauseAfterReply() const;
   bool HandleResult(FetchResult result);

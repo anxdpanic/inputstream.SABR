@@ -42,7 +42,8 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 | `sabr/NResolver`, `NSolver`, `PlayerCache`, `util/NParam` | solve an address's `n` with the caller's player script: prepare the player once per version, keep it, answer challenges (see Addresses with `n`) |
 | `js/Engine`, `util/RunWithStack` | a QuickJS runtime that runs scripts within limits on memory, stack and time; a thread with a large stack for it |
 | `player/Downloader` | run the session on its own thread, ahead of playback by the server's readahead target, with retries; adapt the quality and apply audio track choices |
-| `player/BandwidthEstimator`, `QualityChooser` | an averaged bandwidth estimate from reply sizes and times; the video format to play next |
+| `player/BandwidthEstimator`, `QualityChooser` | an averaged bandwidth estimate from reply sizes and times; the video format to start with and to play next |
+| `player/SpeedFile` | the last playback's bandwidth, kept in the add-on's data folder |
 | `media/Track` | what a container parser reports, whatever the container: the track (with its colour description), and each sample's times and place |
 | `media/CodecProfile` | a codec's profile from its configuration bytes: avcC, av1C, or VP9's CodecPrivate features |
 | `mp4/Boxes`, `InitSegment`, `Fragment`, `Colour` | fragmented MP4: box walking, the track's codec and extradata, each sample's times and bytes |
@@ -198,7 +199,17 @@ queued (or has ended), so audio and video stay interleaved.
 ## Adaptive quality
 
 YouTube's players choose their formats themselves and tell the server, which then sends the segments that
-follow what the player reports holding:
+follow what the player reports holding.
+
+**The start.** A switch up is only seen once what was fetched before it has played: on an S922X box with
+a 90 Mbit/s estimate the add-on switched from 720p to 1080p 1.6 s after the start, and 1080p was on screen
+after 36 s. So `ChooseStart` picks the first format before anything is requested, from the bandwidth the last
+playback measured (`SpeedFile`, written when a playback closes): the tallest that fits half of it and the
+display, never shorter than the caller's `video_format`. The start is kept only when the first 4 s of
+video arrive within 2 s: otherwise the connection has become slower, and playback starts again with the
+caller's format, before Kodi is given anything, and the kept speed is forgotten.
+
+**While playing:**
 
 1. After each reply the Downloader adds its size and duration to `BandwidthEstimator` (an exponentially weighted
    average, replies under 64 KB left out) and asks `ChooseVideo` for the format to play: the tallest within 80 %

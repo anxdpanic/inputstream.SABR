@@ -22,6 +22,7 @@ set(CORE_SOURCES
   src/player/BandwidthEstimator.cpp
   src/player/Downloader.cpp
   src/player/QualityChooser.cpp
+  src/player/SpeedFile.cpp
   src/protobuf/Reader.cpp
   src/protobuf/Writer.cpp
   src/sabr/ContextStore.cpp
@@ -65,6 +66,7 @@ set(CORE_HEADERS
   src/player/BandwidthEstimator.h
   src/player/Downloader.h
   src/player/QualityChooser.h
+  src/player/SpeedFile.h
   src/protobuf/Reader.h
   src/protobuf/WireType.h
   src/protobuf/Writer.h

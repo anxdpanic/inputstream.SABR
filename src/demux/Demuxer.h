@@ -53,6 +53,9 @@ public:
   /*! \brief Whether both streams' track descriptions have arrived. */
   bool HasTracks() const;
 
+  /*! \brief Whether at least `durationUs` of video is queued, or no more will come. */
+  bool HoldsVideo(int64_t durationUs) const;
+
   /*! \brief A stream's track description; false before its init segment arrived. */
   bool Track(StreamId stream, media::TrackInfo& track) const;
 

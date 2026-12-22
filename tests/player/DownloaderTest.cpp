@@ -97,6 +97,19 @@ TEST(PlayerDownloader, DownloadsToTheEnd)
   EXPECT_EQ(rig.transport.urls.size(), 2u);
 }
 
+TEST(PlayerDownloader, WaitsForTheFirstVideo)
+{
+  Rig rig;
+  Bytes policy;
+  AddPolicy(policy, 60000, {});
+  rig.transport.replies = {FirstReply(), SecondReply()};
+  rig.transport.replies.front().insert(rig.transport.replies.front().end(), policy.begin(),
+                                       policy.end());
+  rig.downloader.Start();
+  EXPECT_TRUE(rig.downloader.WaitForVideo(1000ms, 5000ms));
+  EXPECT_FALSE(rig.downloader.WaitForVideo(2000ms, 100ms));
+}
+
 TEST(PlayerDownloader, StopsOnAFatalError)
 {
   Bytes refusal;
@@ -254,6 +267,14 @@ TEST(PlayerDownloader, SwitchesDownUnderABandwidthCap)
   EXPECT_EQ(switches, (std::vector<int32_t>{135}));
   const Bytes state = Fields(rig.transport.bodies[1]).find(1)->second.Bytes();
   EXPECT_LE(Fields(state).find(23)->second.value, 125000u);
+  // What was measured isn't capped: the next playback's cap may differ.
+  EXPECT_GT(rig.downloader.MeasuredBytesPerSecond(), 125000u);
+}
+
+TEST(PlayerDownloader, MeasuresNothingBeforeAReply)
+{
+  Rig rig;
+  EXPECT_EQ(rig.downloader.MeasuredBytesPerSecond(), 0u);
 }
 
 namespace

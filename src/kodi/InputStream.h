@@ -98,6 +98,8 @@ private:
   player::Reloader MakeReloader(const std::string& reloadUrl);
   std::unique_ptr<NResolver> MakeNResolver(const std::string& playerUrl);
   bool SolveAddressN(PlaybackProperties& playback);
+  void ChooseStartFormat(PlaybackProperties& playback);
+  void KeepSpeed(uint64_t bytesPerSecond) const;
   bool SolveReloadedN(ReloadInfo& info);
   static void AnnouncePreparing();
   /*! \brief Logs the error in English and shows the viewer its message in their language, once per
@@ -119,6 +121,8 @@ private:
   std::vector<AudioTrack> m_audioTracks;
   /*! The stream id the playing audio's packets carry. */
   std::atomic<int> m_audioStreamId{demux::STREAM_AUDIO};
+  /*! Whether playback started taller than the caller asked, by the last playback's bandwidth. */
+  bool m_startRaised = false;
   bool m_errorReported = false;
 };
 

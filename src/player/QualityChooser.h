@@ -61,6 +61,23 @@ size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,
                    const QualityInputs& inputs);
 
 /*!
+ * \brief Picks the video format to start with, as an index into `candidates`, from the bandwidth the last
+ *        playback measured.
+ *
+ * Once playback has started, switching up takes a while to be seen: what was fetched at the starting quality
+ * plays first. So the pick is the tallest candidate that fits the display and half the last bandwidth (less
+ * than ChooseVideo's share: the connection may be slower now, and the first segment has to come before
+ * anything plays), of several that tall the lowest bitrate. The caller's own start stays when nothing taller
+ * than it fits, and while the last bandwidth or the display isn't known (`inputs.bytesPerSecond` or
+ * `inputs.maxHeight` 0).
+ *
+ * \param start The index of the format the caller starts with.
+ */
+size_t ChooseStart(const std::vector<VideoCandidate>& candidates,
+                   size_t start,
+                   const QualityInputs& inputs);
+
+/*!
  * \brief Picks the audio format to play next among one track's formats, as an index into `formats`.
  *
  * The pick is the highest bitrate within 20 % of the bandwidth estimate (what video leaves), or when none
