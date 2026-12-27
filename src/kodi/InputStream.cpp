@@ -8,6 +8,7 @@
 
 #include "ErrorMessage.h"
 #include "StreamInfo.h"
+#include "player/SpeedFile.h"
 #include "sabr/Properties.h"
 
 #include <algorithm>
@@ -27,10 +28,19 @@ namespace
 {
 
 constexpr std::chrono::milliseconds TRACK_TIMEOUT{20000};
+/*! A start taller than the caller's is kept only when its first video arrives twice as fast as it plays. */
+constexpr std::chrono::milliseconds RAISED_START_VIDEO{4000};
+constexpr std::chrono::milliseconds RAISED_START_TIMEOUT{2000};
 constexpr std::chrono::milliseconds PACKET_WAIT{100};
 constexpr const char* LOG_PREFIX = "inputstream.sabr: ";
 /*! The notice shown while a new player version is prepared (see NSolver.h). */
 constexpr uint32_t PREPARING_MESSAGE = 30015;
+
+/*! The file the last playback's bandwidth is kept in. */
+std::string SpeedFilePath()
+{
+  return kodi::addon::GetUserPath("speed");
+}
 
 /*! A whole file's bytes; false when it can't be read or is empty. */
 bool ReadFileText(const std::string& path, std::string& text)
@@ -90,6 +100,17 @@ bool CInputStream::Open(const kodi::addon::InputstreamProperty& props)
   m_errorReported = false;
   if (!StartDownload(props))
     return false;
+  if (m_startRaised && m_downloader->WaitForTracks(TRACK_TIMEOUT) &&
+      !m_downloader->WaitForVideo(RAISED_START_VIDEO, RAISED_START_TIMEOUT) &&
+      !m_downloader->Failed())
+  {
+    kodi::Log(ADDON_LOG_INFO, "%sslower than the last playback: starting at the caller's quality",
+              LOG_PREFIX);
+    Close();
+    player::SpeedFile(SpeedFilePath()).Forget();
+    if (!StartDownload(props))
+      return false;
+  }
   if (!m_downloader->WaitForTracks(TRACK_TIMEOUT))
   {
     ReportError(m_downloader->Failed() ? m_downloader->Error()
@@ -110,7 +131,10 @@ bool CInputStream::Open(const kodi::addon::InputstreamProperty& props)
 void CInputStream::Close()
 {
   if (m_downloader)
+  {
     m_downloader->Stop();
+    KeepSpeed(m_downloader->MeasuredBytesPerSecond());
+  }
   m_downloader.reset();
   m_demuxer.reset();
   m_session.reset();
@@ -263,6 +287,7 @@ int CInputStream::GetTotalTime()
 /*! Reads the properties and starts the download thread; false (reported) when they are unusable. */
 bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
 {
+  m_startRaised = false;
   PlaybackProperties playback;
   Error error;
   if (!ReadProperties(props.GetURL(), props.GetProperties(), playback, error))
@@ -273,6 +298,7 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
   m_transport = std::make_unique<KodiTransport>(playback.userAgent);
   if (!SolveAddressN(playback))
     return false;
+  ChooseStartFormat(playback);
   m_session = std::make_unique<Session>(playback.session, *m_transport);
   m_session->SetProtectionListener(&CInputStream::LogProtectionStatus);
   m_demuxer = std::make_unique<demux::Demuxer>();
@@ -287,6 +313,50 @@ bool CInputStream::StartDownload(const kodi::addon::InputstreamProperty& props)
     m_downloader->SetReloader(MakeReloader(playback.reloadUrl));
   m_downloader->Start();
   return true;
+}
+
+/*! Starts with a taller format than the caller's when the last playback's bandwidth carries it. */
+void CInputStream::ChooseStartFormat(PlaybackProperties& playback)
+{
+  const std::vector<VideoCandidate>& candidates = playback.videoCandidates;
+  const auto start = std::find_if(candidates.begin(), candidates.end(),
+                                  [&playback](const VideoCandidate& candidate)
+                                  { return candidate.format == playback.session.videoFormat; });
+  if (start == candidates.end())
+    return;
+  player::QualityInputs inputs;
+  inputs.bytesPerSecond = player::SpeedFile(SpeedFilePath()).Load();
+  if (playback.maxBandwidth != 0)
+    inputs.bytesPerSecond = std::min(inputs.bytesPerSecond, playback.maxBandwidth / 8);
+  inputs.maxHeight = m_displayHeight;
+  const VideoCandidate& chosen =
+      candidates[player::ChooseStart(candidates, start - candidates.begin(), inputs)];
+  if (chosen.format == playback.session.videoFormat)
+    return;
+  playback.session.videoFormat = chosen.format;
+  m_startRaised = true;
+  kodi::Log(ADDON_LOG_INFO,
+            "%sstarting video at itag %d (%ux%u): the last playback had %llu kbit/s", LOG_PREFIX,
+            chosen.format.itag, chosen.width, chosen.height,
+            static_cast<unsigned long long>(inputs.bytesPerSecond * 8 / 1000));
+}
+
+/*!
+ * Keeps what this playback measured for the next one's start. One that started taller by the last speed and
+ * was closed before its first reply had come forgets that speed: the connection may no longer carry it.
+ */
+void CInputStream::KeepSpeed(uint64_t bytesPerSecond) const
+{
+  const player::SpeedFile file(SpeedFilePath());
+  if (bytesPerSecond == 0)
+  {
+    if (m_startRaised)
+      file.Forget();
+    return;
+  }
+  kodi::vfs::CreateDirectory(kodi::addon::GetUserPath());
+  if (!file.Store(bytesPerSecond))
+    kodi::Log(ADDON_LOG_WARNING, "%scouldn't keep the measured bandwidth", LOG_PREFIX);
 }
 
 /*! Reloads through the caller's reload address, logging each attempt. */

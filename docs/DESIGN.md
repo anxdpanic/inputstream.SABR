@@ -42,7 +42,8 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
 | `sabr/NResolver`, `NSolver`, `PlayerCache`, `util/NParam` | solve an address's `n` with the caller's player script: prepare the player once per version, keep it, answer challenges (see Addresses with `n`) |
 | `js/Engine`, `util/RunWithStack` | a QuickJS runtime that runs scripts within limits on memory, stack and time; a thread with a large stack for it |
 | `player/Downloader` | run the session on its own thread, ahead of playback by the server's readahead target, with retries; adapt the quality and apply audio track choices |
-| `player/BandwidthEstimator`, `QualityChooser` | an averaged bandwidth estimate from reply sizes and times; the video format to play next |
+| `player/BandwidthEstimator`, `QualityChooser` | an averaged bandwidth estimate from reply sizes and times; the video format to start with and to play next |
+| `player/SpeedFile` | the last playback's bandwidth, kept in the add-on's data folder |
 | `media/Track` | what a container parser reports, whatever the container: the track (with its colour description), and each sample's times and place |
 | `media/CodecProfile` | a codec's profile from its configuration bytes: avcC, av1C, or VP9's CodecPrivate features |
 | `mp4/Boxes`, `InitSegment`, `Fragment`, `Colour` | fragmented MP4: box walking, the track's codec and extradata, each sample's times and bytes |
@@ -66,9 +67,11 @@ Everything outside `src/kodi/` is plain C++17 in the `sabr_core` library, tested
    - `SABR_CONTEXT_UPDATE` and `SABR_CONTEXT_SENDING_POLICY` update the contexts.
    - `RELOAD_PLAYER_RESPONSE` asks for a fresh player response (see Reloads below).
    - `SABR_ERROR` `sabr.no_audio_selected` or `sabr.no_video_selected` refuses the selected format of one
-     stream (YouTube's ultra-low formats, 597 to 600): the Downloader drops it from the formats it adapts among
-     and switches to the remaining one nearest its bitrate (`FORMAT_REFUSED`). Other `SABR_ERROR`s, and
-     `STREAM_PROTECTION_STATUS` 3 (attestation required), stop playback.
+     stream (YouTube's ultra-low formats, 597 to 600, and an HDR video's SDR ones): the Downloader drops it
+     from the formats it adapts among and switches to the remaining one nearest its bitrate (`FORMAT_REFUSED`).
+     It asks for that one at once: the refusal carries a backoff of 5 s, but the server answers a request for
+     another format without it. Other `SABR_ERROR`s, and `STREAM_PROTECTION_STATUS` 3 (attestation required),
+     stop playback.
 4. A failed request or a reply cut short is retried (three times, with growing pauses); the rest is fatal. A
    segment a reply broke off in is kept and named in the next request (`partial_segments`, with how many bytes
    are held); YouTube's server then resumes it from that offset (the media header's
@@ -198,7 +201,17 @@ queued (or has ended), so audio and video stay interleaved.
 ## Adaptive quality
 
 YouTube's players choose their formats themselves and tell the server, which then sends the segments that
-follow what the player reports holding:
+follow what the player reports holding.
+
+**The start.** A switch up is only seen once what was fetched before it has played: on an S922X box with
+a 90 Mbit/s estimate the add-on switched from 720p to 1080p 1.6 s after the start, and 1080p was on screen
+after 36 s. So `ChooseStart` picks the first format before anything is requested, from the bandwidth the last
+playback measured (`SpeedFile`, written when a playback closes): the tallest that fits half of it and the
+display, never shorter than the caller's `video_format`. The start is kept only when the first 4 s of
+video arrive within 2 s: otherwise the connection has become slower, and playback starts again with the
+caller's format, before Kodi is given anything, and the kept speed is forgotten.
+
+**While playing:**
 
 1. After each reply the Downloader adds its size and duration to `BandwidthEstimator` (an exponentially weighted
    average, replies under 64 KB left out) and asks `ChooseVideo` for the format to play: the tallest within 80 %

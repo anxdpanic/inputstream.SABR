@@ -15,6 +15,8 @@ namespace
 // The shares of the estimated bandwidth video and audio may use.
 constexpr double VIDEO_SHARE = 0.8;
 constexpr double AUDIO_SHARE = 0.2;
+// The share of the last playback's bandwidth the starting video may use.
+constexpr double START_SHARE = 0.5;
 constexpr uint64_t BITS_PER_BYTE = 8;
 constexpr size_t NONE = static_cast<size_t>(-1);
 
@@ -52,18 +54,20 @@ bool Better(const VideoCandidate& a, const VideoCandidate& b)
   return a.height > b.height || (a.height == b.height && a.bitrate < b.bitrate);
 }
 
-bool Fits(const VideoCandidate& candidate, const QualityInputs& inputs)
+bool Fits(const VideoCandidate& candidate, const QualityInputs& inputs, double share = VIDEO_SHARE)
 {
-  return FitsDisplay(candidate, inputs.maxHeight) &&
-         candidate.bitrate <= Budget(inputs, VIDEO_SHARE);
+  return FitsDisplay(candidate, inputs.maxHeight) && candidate.bitrate <= Budget(inputs, share);
 }
 
-size_t Best(const std::vector<VideoCandidate>& candidates, const QualityInputs& inputs)
+size_t Best(const std::vector<VideoCandidate>& candidates,
+            const QualityInputs& inputs,
+            double share = VIDEO_SHARE)
 {
   size_t best = NONE;
   for (size_t i = 0; i < candidates.size(); ++i)
   {
-    if (Fits(candidates[i], inputs) && (best == NONE || Better(candidates[i], candidates[best])))
+    if (Fits(candidates[i], inputs, share) &&
+        (best == NONE || Better(candidates[i], candidates[best])))
       best = i;
   }
   return best;
@@ -106,6 +110,16 @@ size_t ChooseAudio(const std::vector<AudioTrack>& formats,
   if (up && (!inputs.upSwitchAllowed || inputs.bufferedAheadMs < inputs.upSwitchBufferMs))
     return current;
   return target;
+}
+
+size_t ChooseStart(const std::vector<VideoCandidate>& candidates,
+                   size_t start,
+                   const QualityInputs& inputs)
+{
+  if (start >= candidates.size() || inputs.bytesPerSecond == 0 || inputs.maxHeight == 0)
+    return start;
+  const size_t best = Best(candidates, inputs, START_SHARE);
+  return best != NONE && candidates[best].height > candidates[start].height ? best : start;
 }
 
 size_t ChooseVideo(const std::vector<VideoCandidate>& candidates,

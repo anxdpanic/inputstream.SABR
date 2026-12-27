@@ -193,8 +193,21 @@ void Downloader::SetPlayerTime(int64_t timeMs)
 
 bool Downloader::WaitForTracks(std::chrono::milliseconds timeout)
 {
+  return WaitFor([this] { return m_demuxer.HasTracks(); }, timeout);
+}
+
+bool Downloader::WaitForVideo(std::chrono::milliseconds duration, std::chrono::milliseconds timeout)
+{
+  const int64_t durationUs = std::chrono::microseconds(duration).count();
+  return WaitFor([this, durationUs] { return m_demuxer.HoldsVideo(durationUs); }, timeout);
+}
+
+/*! Waits until `arrived` says so; false when it doesn't in time, or the download failed. */
+bool Downloader::WaitFor(const std::function<bool()>& arrived,
+                         std::chrono::milliseconds timeout) const
+{
   const auto deadline = std::chrono::steady_clock::now() + timeout;
-  while (!m_demuxer.HasTracks())
+  while (!arrived())
   {
     if (Failed() || std::chrono::steady_clock::now() >= deadline)
       return false;
@@ -249,7 +262,9 @@ void Downloader::Run()
     }
     if (m_demuxer.Failed())
       return Finish(m_demuxer.Error());
-    Pause(PauseAfterReply());
+    // A refusal's backoff is for asking the same again; the next request asks for another format.
+    if (result != FetchResult::FORMAT_REFUSED)
+      Pause(PauseAfterReply());
   }
 }
 
